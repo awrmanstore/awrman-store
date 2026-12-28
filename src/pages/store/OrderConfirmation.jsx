@@ -17,6 +17,14 @@ import {
 import StoreHeader from "../../components/storefront/StoreHeader";
 import StoreFooter from "../../components/storefront/StoreFooter";
 
+const STATUS_LABELS = {
+  pending: "بانتظار التأكيد",
+  processing: "قيد التجهيز",
+  shipped: "تم شحن الطلب",
+  completed: "تم إكمال الطلب",
+  cancelled: "تم إلغاء الطلب",
+};
+
 function OrderConfirmation() {
   const location = useLocation();
   const order = location.state?.order;
@@ -60,10 +68,12 @@ function OrderConfirmation() {
   }
 
   const customer = order.customer || {};
-  const items = order.items || [];
+  const items = Array.isArray(order.items) ? order.items : [];
 
   const phoneCode = customer.phoneCountryCode || customer.phoneCode || "";
+
   const phone = customer.phone || "";
+
   const fullPhone =
     customer.fullPhone ||
     (phoneCode && phone ? `${phoneCode} ${phone}` : phone || "غير محدد");
@@ -75,6 +85,23 @@ function OrderConfirmation() {
     shippingCost !== undefined &&
     shippingCost !== null &&
     Number.isFinite(Number(shippingCost));
+
+  const orderNumber = order.orderNumber || order.id || "غير متوفر";
+
+  const status = order.status || "pending";
+  const statusLabel = STATUS_LABELS[status] || status;
+
+  const subtotal =
+    order.subtotal ??
+    items.reduce(
+      (total, item) =>
+        total + Number(item.price || 0) * Number(item.quantity || 0),
+      0,
+    );
+
+  const total = Number(order.total ?? subtotal);
+
+  const isPendingShipping = order.totalPendingShipping === true;
 
   return (
     <div dir="rtl" className="min-h-screen bg-[#F5F0E7] text-[#263329]">
@@ -106,14 +133,12 @@ function OrderConfirmation() {
           </h1>
 
           <p className="mx-auto mt-4 max-w-lg text-xs leading-7 text-[#EDE5D8] sm:text-sm sm:leading-8">
-            شكرًا لاهتمامك بمنتجاتنا الطبيعية. فيما يلي ملخص البيانات التي
-            أدخلتها في صفحة إتمام الطلب.
+            تم تسجيل طلبك بنجاح. يسعدنا اختيارك لمنتجات اورمان الطبيعية.
           </p>
         </div>
       </section>
 
       <main className="mx-auto max-w-4xl px-3 py-8 sm:px-5 sm:py-12 lg:px-8">
-        {/* Order Status */}
         <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm sm:rounded-3xl">
           <div className="border-b border-[#EDE5D8] px-4 py-5 text-center sm:px-8 sm:py-7">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F5F0E7] text-xl text-[#A98A49] sm:h-14 sm:w-14 sm:text-2xl">
@@ -121,11 +146,11 @@ function OrderConfirmation() {
             </div>
 
             <h2 className="font-[Amiri] text-2xl font-bold text-[#10251C] sm:text-3xl">
-              ملخص بيانات الطلب
+              تفاصيل طلبك
             </h2>
 
             <p className="mt-2 text-[10px] text-[#777D73] sm:text-xs">
-              هذه معاينة للبيانات المدخلة وليست عملية شراء مكتملة
+              تم حفظ بيانات الطلب في نظام اورمان
             </p>
           </div>
 
@@ -136,12 +161,15 @@ function OrderConfirmation() {
                 ORDER NUMBER
               </span>
 
-              <p className="mt-2 font-[Amiri] text-2xl font-bold text-[#10251C] sm:text-3xl">
-                لم يصدر بعد
+              <p
+                dir="ltr"
+                className="mt-2 break-all font-[Amiri] text-2xl font-bold text-[#10251C] sm:text-3xl"
+              >
+                {orderNumber}
               </p>
 
               <p className="mt-2 text-[10px] text-[#777D73] sm:text-xs">
-                سيصدر رقم الطلب بعد ربط نظام إنشاء الطلبات
+                احتفظ برقم الطلب لمتابعة طلبك
               </p>
             </div>
 
@@ -157,12 +185,12 @@ function OrderConfirmation() {
                 </p>
 
                 <p className="mt-1 text-[10px] text-[#777D73] sm:text-xs">
-                  لم يتم تسجيل الطلب في النظام بعد
+                  {statusLabel}
                 </p>
               </div>
 
               <span className="mr-auto shrink-0 rounded-full bg-[#F5F0E7] px-3 py-1.5 text-[9px] font-semibold text-[#A98A49] sm:text-[10px]">
-                معاينة تجريبية
+                مسجل
               </span>
             </div>
 
@@ -296,11 +324,18 @@ function OrderConfirmation() {
 
                     <p className="shrink-0 text-xs font-bold text-[#10251C] sm:text-sm">
                       {formatPrice(
-                        Number(item.price || 0) * Number(item.quantity || 0),
+                        item.total ??
+                          Number(item.price || 0) * Number(item.quantity || 0),
                       )}
                     </p>
                   </div>
                 ))}
+
+                {items.length === 0 && (
+                  <p className="rounded-xl bg-[#FBF9F5] p-5 text-center text-xs text-[#777D73]">
+                    لا توجد منتجات مسجلة في هذا الطلب.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -317,7 +352,7 @@ function OrderConfirmation() {
                   <span className="font-bold text-[#10251C]">
                     {order.cartCount ??
                       items.reduce(
-                        (total, item) => total + Number(item.quantity || 0),
+                        (sum, item) => sum + Number(item.quantity || 0),
                         0,
                       )}
                   </span>
@@ -327,7 +362,7 @@ function OrderConfirmation() {
                   <span className="text-[#626B62]">المجموع الفرعي</span>
 
                   <span className="font-bold text-[#10251C]">
-                    {formatPrice(order.subtotal)}
+                    {formatPrice(subtotal)}
                   </span>
                 </div>
 
@@ -342,14 +377,22 @@ function OrderConfirmation() {
                 </div>
 
                 <div className="border-t border-[#DCCFBC] pt-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <span className="font-[Amiri] text-lg font-bold text-[#10251C]">
                       الإجمالي
                     </span>
 
-                    <span className="text-xl font-bold text-[#A98A49]">
-                      {formatPrice(order.total)}
-                    </span>
+                    <div className="text-left">
+                      <span className="text-xl font-bold text-[#A98A49]">
+                        {formatPrice(total)}
+                      </span>
+
+                      {isPendingShipping && (
+                        <p className="mt-1 text-[9px] text-[#777D73]">
+                          قبل إضافة رسوم التوصيل
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -378,7 +421,7 @@ function OrderConfirmation() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="text-center">
-                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#D8CBB7] bg-[#FBF9F5] text-[#A98A49] sm:h-14 sm:w-14">
+                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#C5A45E] bg-[#F5F0E7] text-[#A98A49] sm:h-14 sm:w-14">
                     <FaClipboardList size={17} />
                   </div>
 
@@ -386,9 +429,7 @@ function OrderConfirmation() {
                     استلام الطلب
                   </p>
 
-                  <p className="mt-1 text-[9px] text-[#99968D]">
-                    بانتظار الربط
-                  </p>
+                  <p className="mt-1 text-[9px] text-[#99968D]">تم التسجيل</p>
                 </div>
 
                 <div className="text-center">
@@ -400,7 +441,13 @@ function OrderConfirmation() {
                     تجهيز الطلب
                   </p>
 
-                  <p className="mt-1 text-[9px] text-[#99968D]">لاحقًا</p>
+                  <p className="mt-1 text-[9px] text-[#99968D]">
+                    {status === "processing" ||
+                    status === "shipped" ||
+                    status === "completed"
+                      ? "تم التجهيز"
+                      : "بانتظار التجهيز"}
+                  </p>
                 </div>
 
                 <div className="text-center">
@@ -412,7 +459,11 @@ function OrderConfirmation() {
                     التوصيل
                   </p>
 
-                  <p className="mt-1 text-[9px] text-[#99968D]">لاحقًا</p>
+                  <p className="mt-1 text-[9px] text-[#99968D]">
+                    {status === "shipped" || status === "completed"
+                      ? "تم الشحن"
+                      : "لاحقًا"}
+                  </p>
                 </div>
               </div>
             </div>
@@ -427,12 +478,12 @@ function OrderConfirmation() {
 
           <div>
             <h3 className="text-xs font-bold text-[#10251C] sm:text-sm">
-              تنبيه: هذه معاينة تجريبية
+              تم تسجيل طلبك بنجاح
             </h3>
 
             <p className="mt-1 text-[10px] leading-6 text-[#777D73] sm:text-xs">
-              لم يتم إرسال الطلب أو حفظه في قاعدة البيانات. سيتم تفعيل إنشاء
-              الطلبات وأرقام الطلبات والتتبع الفعلي بعد ربط نظام الطلبات.
+              تم حفظ بيانات طلبك في النظام. يمكنك الاحتفاظ برقم الطلب للرجوع
+              إليه عند متابعة حالة الطلب.
             </p>
           </div>
         </section>
