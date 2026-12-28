@@ -17,7 +17,10 @@ import ReturnPolicy from "./pages/store/ReturnPolicy";
 import TrackOrder from "./pages/store/TrackOrder";
 
 import AdminLayout from "./components/layout/AdminLayout";
+import AdminRoute from "./components/layout/AdminRoute";
+
 import Dashboard from "./pages/admin/Dashboard";
+import AdminLogin from "./pages/auth/AdminLogin";
 
 function App() {
   return (
@@ -40,8 +43,18 @@ function App() {
         <Route path="/return-policy" element={<ReturnPolicy />} />
         <Route path="/track-order" element={<TrackOrder />} />
 
-        {/* لوحة التحكم */}
-        <Route path="/admin" element={<AdminLayout />}>
+        {/* تسجيل دخول الإدارة */}
+        <Route path="/admin/login" element={<AdminLogin />} />
+
+        {/* لوحة التحكم المحمية */}
+        <Route
+          path="/admin"
+          element={
+            <AdminRoute>
+              <AdminLayout />
+            </AdminRoute>
+          }
+        >
           <Route index element={<Dashboard />} />
         </Route>
 
@@ -55,7 +68,9 @@ function App() {
             >
               <div className="text-center">
                 <h1 className="mb-3 font-serif text-6xl font-bold">404</h1>
+
                 <p className="text-lg">الصفحة غير موجودة</p>
+
                 <a
                   href="/"
                   className="mt-6 inline-block rounded bg-[#10251C] px-6 py-3 text-white"
