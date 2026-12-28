@@ -1,5 +1,6 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
+import { getFirestore } from "firebase-admin/firestore";
 
 function getAdminDb() {
   if (!getApps().length) {
@@ -38,7 +39,6 @@ export default async function handler(req, res) {
 
   try {
     const db = getAdminDb();
-
     const { customer, items } = req.body || {};
 
     if (!customer || !Array.isArray(items) || items.length === 0) {
@@ -54,12 +54,19 @@ export default async function handler(req, res) {
     const country = String(customer.country || "").trim();
     const city = String(customer.city || "").trim();
     const address = String(customer.address || "").trim();
+    const neighborhood = String(customer.neighborhood || "").trim();
 
-    if (!customerName || !phone || !country || !city || !address) {
+    if (
+      !customerName ||
+      !phone ||
+      !country ||
+      !city ||
+      !address ||
+      !neighborhood
+    ) {
       return sendError(res, 400, "يرجى إكمال بيانات التوصيل");
     }
 
-    const productIds = [];
     const quantities = new Map();
 
     for (const item of items) {
@@ -79,9 +86,10 @@ export default async function handler(req, res) {
         return sendError(res, 400, "يوجد منتج مكرر في الطلب");
       }
 
-      productIds.push(productId);
       quantities.set(productId, quantity);
     }
+
+    const productIds = [...quantities.keys()];
 
     const productSnapshots = await Promise.all(
       productIds.map((id) => db.collection("products").doc(id).get()),
@@ -90,9 +98,7 @@ export default async function handler(req, res) {
     const orderItems = [];
     let subtotal = 0;
 
-    for (let index = 0; index < productSnapshots.length; index++) {
-      const productDoc = productSnapshots[index];
-
+    for (const productDoc of productSnapshots) {
       if (!productDoc.exists) {
         return sendError(res, 400, "أحد المنتجات لم يعد متوفرًا");
       }
@@ -143,7 +149,7 @@ export default async function handler(req, res) {
         country,
         countryName: String(customer.countryName || ""),
         city,
-        neighborhood: String(customer.neighborhood || "").trim(),
+        neighborhood,
         address,
         notes: String(customer.notes || "").trim(),
       },
@@ -153,8 +159,6 @@ export default async function handler(req, res) {
       cartCount: orderItems.reduce((total, item) => total + item.quantity, 0),
 
       subtotal,
-
-      // رسوم التوصيل ستحدد بعد إعداد أسعار الشحن.
       shippingCost: null,
       total: subtotal,
       totalPendingShipping: true,
@@ -169,9 +173,11 @@ export default async function handler(req, res) {
     return res.status(201).json({
       success: true,
       message: "تم إنشاء الطلب بنجاح",
+
       order: {
         id: orderRef.id,
-        orderNumber,
+        ...order,
+        createdAt: new Date().toISOString(),
       },
     });
   } catch (error) {

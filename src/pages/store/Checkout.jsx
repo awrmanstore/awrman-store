@@ -71,10 +71,12 @@ function getSavedCustomer() {
 
     if (!saved) return emptyForm;
 
+    const parsed = JSON.parse(saved);
+
     return {
       ...emptyForm,
-      ...JSON.parse(saved),
-      phoneCode: JSON.parse(saved).phoneCode || "+966",
+      ...parsed,
+      phoneCode: parsed.phoneCode || "+966",
     };
   } catch {
     return emptyForm;
@@ -88,6 +90,7 @@ function Checkout() {
 
   const [formData, setFormData] = useState(getSavedCustomer);
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     try {
@@ -116,8 +119,10 @@ function Checkout() {
     if (error) setError("");
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+
+    if (isSubmitting) return;
 
     if (cartItems.length === 0) {
       setError("سلة المشتريات فارغة.");
@@ -163,7 +168,7 @@ function Checkout() {
       (country) => country.code === formData.country,
     );
 
-    const temporaryOrder = {
+    const orderPayload = {
       customer: {
         ...formData,
         name: formData.name.trim(),
@@ -173,21 +178,50 @@ function Checkout() {
         fullPhone: `${formData.phoneCode}${formData.phone.trim()}`,
       },
 
-      items: cartItems.map((item) => ({ ...item })),
-
-      cartCount,
-      subtotal: cartTotal,
-      total: cartTotal,
-      shippingCost: null,
-      paymentMethod: "الدفع عند الاستلام",
-      isTemporary: true,
+      items: cartItems.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+      })),
     };
 
-    navigate("/order-confirmation", {
-      state: { order: temporaryOrder },
-    });
+    setIsSubmitting(true);
+    setError("");
 
-    clearCart();
+    try {
+      const response = await fetch("/api/create-order", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(orderPayload),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success || !result.order) {
+        throw new Error(
+          result.message || "تعذر إنشاء الطلب، يرجى المحاولة مرة أخرى.",
+        );
+      }
+
+      // لا نفرغ السلة إلا بعد تأكيد حفظ الطلب في Firestore.
+      clearCart();
+
+      navigate("/order-confirmation", {
+        state: {
+          order: result.order,
+        },
+      });
+    } catch (submitError) {
+      console.error("Checkout error:", submitError);
+
+      setError(
+        submitError.message ||
+          "حدث خطأ أثناء إرسال الطلب. يرجى المحاولة مرة أخرى.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -668,16 +702,19 @@ function Checkout() {
 
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   style={primaryButtonStyle}
-                  className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded-full px-4 py-3 text-xs font-bold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:mt-7 sm:min-h-14 sm:text-sm"
+                  className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded-full px-4 py-3 text-xs font-bold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 sm:mt-7 sm:min-h-14 sm:text-sm"
                 >
-                  تأكيد الطلب
-                  <FaArrowLeft className="text-[#D7BC82]" />
+                  {isSubmitting ? "جارٍ تسجيل الطلب..." : "تأكيد الطلب"}
+
+                  {!isSubmitting && (
+                    <FaArrowLeft className="text-[#D7BC82]" />
+                  )}
                 </button>
 
                 <p className="mt-3 text-center text-[10px] leading-6 text-[#777D73]">
-                  هذه معاينة تجريبية لتأكيد الطلب، ولن يتم تسجيل طلب فعلي قبل
-                  ربط نظام الطلبات.
+                  سيتم تسجيل طلبك في النظام بعد تأكيد العملية بنجاح.
                 </p>
 
                 <div className="mt-5 flex items-center gap-3 border-t border-[#EDE5D8] pt-5">
