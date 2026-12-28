@@ -30,7 +30,7 @@ function AdminRoute({ children }) {
     );
   }
 
-  if (!user || user.email !== ADMIN_EMAIL || !user.emailVerified) {
+  if (!user || user.email?.toLowerCase() !== ADMIN_EMAIL) {
     return <Navigate to="/admin/login" replace />;
   }
 

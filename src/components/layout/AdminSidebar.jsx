@@ -6,6 +6,7 @@ import {
   FaShoppingBag,
   FaUsers,
   FaTruck,
+  FaImages,
   FaCog,
   FaStore,
 } from "react-icons/fa";
@@ -17,15 +18,17 @@ const menuItems = [
   { title: "الطلبات", path: "/admin/orders", icon: FaShoppingBag },
   { title: "العملاء", path: "/admin/customers", icon: FaUsers },
   { title: "الشحن", path: "/admin/shipping", icon: FaTruck },
+  { title: "البنرات", path: "/admin/banners", icon: FaImages },
   { title: "الإعدادات", path: "/admin/settings", icon: FaCog },
 ];
 
 function AdminSidebar() {
   return (
-    <aside className="flex min-h-screen w-64 flex-col bg-[#10251C] p-5 text-white">
+    <aside className="flex min-h-screen w-64 shrink-0 flex-col bg-[#10251C] p-5 text-white">
       <div className="mb-10 border-b border-white/10 pb-6">
         <div className="flex items-center gap-3">
           <FaStore className="text-2xl text-[#C5A45E]" />
+
           <div>
             <h2 className="font-serif text-xl font-bold tracking-wider">
               AWRMAN
