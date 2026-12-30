@@ -20,6 +20,7 @@ import AdminLayout from "./components/layout/AdminLayout";
 import AdminRoute from "./components/layout/AdminRoute";
 
 import Dashboard from "./pages/admin/Dashboard";
+import AdminProducts from "./pages/admin/Products";
 import AdminLogin from "./pages/auth/AdminLogin";
 
 function App() {
@@ -56,6 +57,7 @@ function App() {
           }
         >
           <Route index element={<Dashboard />} />
+          <Route path="products" element={<AdminProducts />} />
         </Route>
 
         {/* صفحة غير موجودة */}
@@ -68,9 +70,7 @@ function App() {
             >
               <div className="text-center">
                 <h1 className="mb-3 font-serif text-6xl font-bold">404</h1>
-
                 <p className="text-lg">الصفحة غير موجودة</p>
-
                 <a
                   href="/"
                   className="mt-6 inline-block rounded bg-[#10251C] px-6 py-3 text-white"
