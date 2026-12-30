@@ -31,6 +31,7 @@ import {
   FaUndo,
 } from "react-icons/fa";
 
+import { auth } from "../../lib/firebase";
 import { getProducts } from "../../services/productService";
 import { uploadProductImage } from "../../services/cloudinaryService";
 
@@ -369,9 +370,12 @@ function Products() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [selectedImages, setSelectedImages] = useState([]);
   const [formError, setFormError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [saving, setSaving] = useState(false);
   const [showSeoPreview, setShowSeoPreview] = useState(true);
 
   const imageInputRef = useRef(null);
+  const previewUrlsRef = useRef(new Set());
 
   const loadProducts = useCallback(async () => {
     try {
@@ -400,7 +404,7 @@ function Products() {
     if (!showAddModal) return;
 
     function handleEscape(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !saving) {
         setShowAddModal(false);
       }
     }
@@ -412,17 +416,32 @@ function Products() {
       document.removeEventListener("keydown", handleEscape);
       document.body.style.overflow = "";
     };
-  }, [showAddModal]);
+  }, [showAddModal, saving]);
 
   useEffect(() => {
     return () => {
-      selectedImages.forEach((image) => {
-        if (image.localPreview) {
-          URL.revokeObjectURL(image.localPreview);
-        }
-      });
+      previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      previewUrlsRef.current.clear();
     };
-  }, [selectedImages]);
+  }, []);
+
+  function createImagePreview(file) {
+    const url = URL.createObjectURL(file);
+    previewUrlsRef.current.add(url);
+    return url;
+  }
+
+  function releaseImagePreview(url) {
+    if (!url || !previewUrlsRef.current.has(url)) return;
+
+    URL.revokeObjectURL(url);
+    previewUrlsRef.current.delete(url);
+  }
+
+  function clearImagePreviews() {
+    previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrlsRef.current.clear();
+  }
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -466,13 +485,19 @@ function Products() {
   }
 
   function openAddModal() {
+    clearImagePreviews();
     setForm(EMPTY_FORM);
     setSelectedImages([]);
     setFormError("");
+    setSuccess("");
     setShowAddModal(true);
   }
 
   function closeAddModal() {
+    if (saving) return;
+
+    clearImagePreviews();
+    setSelectedImages([]);
     setShowAddModal(false);
     setFormError("");
   }
@@ -518,15 +543,19 @@ function Products() {
 
     setFormError("");
 
-    const newImages = filesToUpload.map((file) => ({
-      id: `${file.name}-${file.lastModified}-${Math.random()}`,
-      file,
-      url: URL.createObjectURL(file),
-      localPreview: URL.createObjectURL(file),
-      status: "uploading",
-      uploaded: null,
-      error: "",
-    }));
+    const newImages = filesToUpload.map((file) => {
+      const preview = createImagePreview(file);
+
+      return {
+        id: `${file.name}-${file.lastModified}-${Math.random()}`,
+        file,
+        url: preview,
+        localPreview: preview,
+        status: "uploading",
+        uploaded: null,
+        error: "",
+      };
+    });
 
     setSelectedImages((current) => [...current, ...newImages]);
 
@@ -576,7 +605,7 @@ function Products() {
       const image = current[index];
 
       if (image?.localPreview) {
-        URL.revokeObjectURL(image.localPreview);
+        releaseImagePreview(image.localPreview);
       }
 
       return current.filter((_, imageIndex) => imageIndex !== index);
@@ -635,6 +664,10 @@ function Products() {
       return "يرجى إدخال رابط SEO.";
     }
 
+    if (selectedImages.length === 0) {
+      return "يرجى رفع صورة واحدة على الأقل للمنتج.";
+    }
+
     if (selectedImages.some((image) => image.status === "uploading")) {
       return "انتظر حتى يكتمل رفع الصور.";
     }
@@ -655,8 +688,10 @@ function Products() {
     return "";
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+
+    if (saving) return;
 
     const validationError = validateForm();
 
@@ -665,9 +700,56 @@ function Products() {
       return;
     }
 
-    setFormError(
-      "تم تجهيز بيانات المنتج وصوره. سنربط الحفظ إلى Firestore في الخطوة التالية.",
-    );
+    setSaving(true);
+    setFormError("");
+    setSuccess("");
+
+    try {
+      const currentUser = auth.currentUser;
+
+      if (!currentUser) {
+        throw new Error(
+          "انتهت جلسة الدخول. سجّل الدخول إلى لوحة الإدارة مجددًا.",
+        );
+      }
+
+      const token = await currentUser.getIdToken();
+      const payload = {
+        ...form,
+        price: Number(form.price),
+        oldPrice: form.oldPrice === "" ? null : Number(form.oldPrice),
+        stock: Number(form.stock),
+        rating: Number(form.rating),
+        images: selectedImages.map((image) => image.uploaded).filter(Boolean),
+      };
+
+      const response = await fetch("/api/admin-products", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "تعذر حفظ المنتج. حاول مرة أخرى.");
+      }
+
+      clearImagePreviews();
+      setSelectedImages([]);
+      setForm(EMPTY_FORM);
+      setShowAddModal(false);
+      setSuccess("تمت إضافة المنتج بنجاح.");
+      await loadProducts();
+    } catch (saveError) {
+      console.error("Product save error:", saveError);
+      setFormError(saveError.message || "حدث خطأ أثناء حفظ المنتج.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const seoTitle = form.seoTitle || form.name || "عنوان المنتج";
@@ -699,6 +781,13 @@ function Products() {
           إضافة منتج جديد
         </button>
       </div>
+
+      {success && (
+        <div className="flex items-center gap-2 border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <FaCheckCircle />
+          {success}
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -952,6 +1041,7 @@ function Products() {
               <button
                 type="button"
                 onClick={closeAddModal}
+                disabled={saving}
                 aria-label="إغلاق النافذة"
                 className="flex h-10 w-10 items-center justify-center border border-white/15 text-white transition hover:border-[#C5A45E] hover:text-[#D7BC82]"
               >
@@ -1402,6 +1492,7 @@ function Products() {
                   <button
                     type="button"
                     onClick={closeAddModal}
+                    disabled={saving}
                     className="flex-1 border border-[#D8D0C2] px-6 py-3 text-sm font-semibold text-[#777D73] transition hover:bg-white sm:flex-none"
                   >
                     إلغاء
@@ -1409,10 +1500,15 @@ function Products() {
 
                   <button
                     type="submit"
-                    className="flex flex-1 items-center justify-center gap-2 bg-[#10251C] px-7 py-3 text-sm font-semibold text-[#D7BC82] transition hover:bg-[#1B382A] sm:flex-none"
+                    disabled={saving}
+                    className="flex flex-1 items-center justify-center gap-2 bg-[#10251C] px-7 py-3 text-sm font-semibold text-[#D7BC82] transition hover:bg-[#1B382A] disabled:cursor-wait disabled:opacity-60 sm:flex-none"
                   >
-                    <FaCheckCircle />
-                    مراجعة وحفظ المنتج
+                    {saving ? (
+                      <FaSyncAlt className="animate-spin" />
+                    ) : (
+                      <FaCheckCircle />
+                    )}
+                    {saving ? "جارٍ حفظ المنتج..." : "حفظ المنتج"}
                   </button>
                 </div>
               </div>
