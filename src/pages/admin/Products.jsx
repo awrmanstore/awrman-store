@@ -968,6 +968,7 @@ function Products() {
       setSuccess("تم حذف المنتج بنجاح.");
     } catch (deleteError) {
       console.error("Product delete error:", deleteError);
+      setProductToDelete(null);
       setError(deleteError.message || "حدث خطأ أثناء حذف المنتج.");
     } finally {
       setDeletingProduct(false);
