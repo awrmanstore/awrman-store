@@ -1405,7 +1405,11 @@ function Products() {
                           <div className="relative">
                             <img
                               src={image.url}
-                              alt={image.file.name}
+                              alt={
+                                image.file?.name ||
+                                image.uploaded?.alt ||
+                                "صورة المنتج"
+                              }
                               className="h-32 w-full object-cover"
                             />
 
