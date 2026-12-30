@@ -16,7 +16,6 @@ function initializeFirebaseAdmin() {
   }
 
   const serviceAccount = JSON.parse(serviceAccountText);
-
   serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, "\n");
 
   initializeApp({
@@ -33,7 +32,6 @@ function sendError(res, status, message) {
 
 function cleanText(value, maxLength = 300) {
   if (typeof value !== "string") return "";
-
   return value.trim().slice(0, maxLength);
 }
 
@@ -80,7 +78,6 @@ function sanitizeDescription(value) {
       "span",
       "div",
     ],
-
     allowedAttributes: {
       a: ["href", "target", "rel"],
       p: ["style"],
@@ -90,7 +87,6 @@ function sanitizeDescription(value) {
       span: ["style"],
       div: ["style"],
     },
-
     allowedStyles: {
       "*": {
         color: [
@@ -107,15 +103,12 @@ function sanitizeDescription(value) {
         "text-decoration": [/^(none|underline|line-through)$/],
       },
     },
-
     allowedSchemes: ["http", "https", "mailto"],
-
     transformTags: {
       a: sanitizeHtml.simpleTransform("a", {
         rel: "noopener noreferrer",
       }),
     },
-
     disallowedTagsMode: "discard",
   });
 }
@@ -204,20 +197,47 @@ export default async function handler(req, res) {
     const body = req.body || {};
 
     const name = cleanText(body.name, 200);
-    const category = cleanText(body.category, 100);
+    const categoryId = cleanText(body.categoryId, 150);
     const description = sanitizeDescription(body.description || "");
 
     if (!name) {
       return sendError(res, 400, "اسم المنتج مطلوب");
     }
 
-    if (!category) {
-      return sendError(res, 400, "تصنيف المنتج مطلوب");
+    if (!categoryId) {
+      return sendError(res, 400, "يرجى اختيار تصنيف المنتج");
     }
 
     if (!description.trim()) {
       return sendError(res, 400, "وصف المنتج مطلوب");
     }
+
+    const db = getFirestore();
+
+    // التحقق من التصنيف مباشرة من Firestore
+    const categoryRef = db.collection("categories").doc(categoryId);
+    const categorySnapshot = await categoryRef.get();
+
+    if (!categorySnapshot.exists) {
+      return sendError(res, 400, "التصنيف المحدد غير موجود");
+    }
+
+    const categoryData = categorySnapshot.data();
+
+    if (categoryData.active === false) {
+      return sendError(res, 400, "هذا التصنيف غير نشط");
+    }
+
+    const categoryName = cleanText(
+      categoryData.name || categoryData.title,
+      100,
+    );
+
+    if (!categoryName) {
+      return sendError(res, 400, "اسم التصنيف غير صالح");
+    }
+
+    const categorySlug = cleanText(categoryData.slug, 150);
 
     const price = parseNumber(body.price, "السعر");
 
@@ -257,7 +277,6 @@ export default async function handler(req, res) {
       return sendError(res, 400, "رابط SEO غير صالح");
     }
 
-    const db = getFirestore();
     const productsRef = db.collection("products");
 
     const duplicateSlug = await productsRef
@@ -271,9 +290,13 @@ export default async function handler(req, res) {
 
     const productData = {
       name,
-      category,
-      description,
 
+      // بيانات التصنيف المعتمدة من Firestore
+      categoryId,
+      category: categoryName,
+      categorySlug,
+
+      description,
       price,
       oldPrice,
       stock,
