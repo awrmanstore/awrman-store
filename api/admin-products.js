@@ -292,28 +292,21 @@ function buildProductData(body, categoryData, previousData = null) {
 
   return {
     name,
-
     ...categoryData,
-
     description,
     price,
     oldPrice,
     stock,
-
     sku: cleanText(body.sku, 100),
     badge: cleanText(body.badge, 100),
     rating,
-
     active: body.active !== false,
-
     image: primaryImage,
     images: imageUrls,
     imageDetails: images,
-
     seoTitle,
     seoSlug,
     seoDescription,
-
     updatedAt: FieldValue.serverTimestamp(),
 
     ...(previousData
@@ -328,7 +321,6 @@ export default async function handler(req, res) {
   try {
     initializeFirebaseAdmin();
 
-    // التحقق من صلاحية المدير لجميع العمليات
     const isAdmin = await verifyAdmin(req, res);
 
     if (!isAdmin) return;
@@ -336,9 +328,7 @@ export default async function handler(req, res) {
     const db = getFirestore();
     const productsRef = db.collection("products");
 
-    // ==========================================
     // إضافة منتج جديد
-    // ==========================================
     if (req.method === "POST") {
       const body = req.body || {};
 
@@ -362,16 +352,20 @@ export default async function handler(req, res) {
 
       await productRef.set(productData);
 
+      const savedProduct = await productRef.get();
+
       return res.status(201).json({
         success: true,
         message: "تمت إضافة المنتج بنجاح",
         productId: productRef.id,
+        product: {
+          id: productRef.id,
+          ...savedProduct.data(),
+        },
       });
     }
 
-    // ==========================================
     // تعديل منتج
-    // ==========================================
     if (req.method === "PUT") {
       const productId = getProductId(req);
 
@@ -411,16 +405,20 @@ export default async function handler(req, res) {
 
       await productRef.update(productData);
 
+      const updatedProduct = await productRef.get();
+
       return res.status(200).json({
         success: true,
         message: "تم تعديل المنتج بنجاح",
         productId,
+        product: {
+          id: productId,
+          ...updatedProduct.data(),
+        },
       });
     }
 
-    // ==========================================
     // حذف منتج
-    // ==========================================
     if (req.method === "DELETE") {
       const productId = getProductId(req);
 

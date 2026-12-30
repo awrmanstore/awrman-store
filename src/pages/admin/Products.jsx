@@ -379,6 +379,8 @@ function Products() {
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
 
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
   const imageInputRef = useRef(null);
   const previewUrlsRef = useRef(new Set());
 
@@ -477,6 +479,16 @@ function Products() {
       previewUrlsRef.current.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (!success) return;
+
+    const timer = setTimeout(() => {
+      setSuccess("");
+    }, 3500);
+
+    return () => clearTimeout(timer);
+  }, [success]);
 
   function createImagePreview(file) {
     const url = URL.createObjectURL(file);
@@ -882,6 +894,20 @@ function Products() {
         );
       }
 
+      if (!result.product) {
+        throw new Error("تم حفظ المنتج، لكن لم تصل بياناته من الخادم.");
+      }
+
+      if (isEditing) {
+        setProducts((current) =>
+          current.map((item) =>
+            item.id === result.product.id ? result.product : item,
+          ),
+        );
+      } else {
+        setProducts((current) => [result.product, ...current]);
+      }
+
       clearImagePreviews();
       setSelectedImages([]);
       setForm(EMPTY_FORM);
@@ -891,8 +917,7 @@ function Products() {
       setSuccess(
         isEditing ? "تم تعديل المنتج بنجاح." : "تمت إضافة المنتج بنجاح.",
       );
-
-      await loadProducts();
+      setError("");
     } catch (saveError) {
       console.error("Product save error:", saveError);
       setFormError(saveError.message || "حدث خطأ أثناء حفظ المنتج.");
@@ -900,14 +925,16 @@ function Products() {
       setSaving(false);
     }
   }
-  async function handleDeleteProduct(product) {
-    const confirmed = window.confirm(
-      `هل أنت متأكد من حذف المنتج "${product.name}"؟\n\nلن يمكن التراجع عن هذا الإجراء.`,
-    );
+  function handleDeleteProduct(product) {
+    setProductToDelete(product);
+  }
 
-    if (!confirmed) return;
+  async function confirmDeleteProduct() {
+    if (!productToDelete || deletingProduct) return;
 
     try {
+      setDeletingProduct(true);
+
       const currentUser = auth.currentUser;
 
       if (!currentUser) {
@@ -917,7 +944,7 @@ function Products() {
       const token = await currentUser.getIdToken();
 
       const response = await fetch(
-        `/api/admin-products?id=${encodeURIComponent(product.id)}`,
+        `/api/admin-products?id=${encodeURIComponent(productToDelete.id)}`,
         {
           method: "DELETE",
           headers: {
@@ -932,11 +959,18 @@ function Products() {
         throw new Error(result.message || "تعذر حذف المنتج.");
       }
 
+      setProducts((current) =>
+        current.filter((item) => item.id !== result.productId),
+      );
+
+      setProductToDelete(null);
+      setError("");
       setSuccess("تم حذف المنتج بنجاح.");
-      await loadProducts();
     } catch (deleteError) {
       console.error("Product delete error:", deleteError);
       setError(deleteError.message || "حدث خطأ أثناء حذف المنتج.");
+    } finally {
+      setDeletingProduct(false);
     }
   }
 
@@ -971,9 +1005,29 @@ function Products() {
       </div>
 
       {success && (
-        <div className="flex items-center gap-2 border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-          <FaCheckCircle />
-          {success}
+        <div
+          role="status"
+          className="fixed left-1/2 top-5 z-[200] flex w-[calc(100%-32px)] max-w-md -translate-x-1/2 animate-[awrmanToast_.35s_ease-out] items-center gap-3 border border-[#C5A45E]/40 bg-[#10251C] px-5 py-4 text-white shadow-2xl"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#C5A45E]/15 text-[#D7BC82]">
+            <FaCheckCircle size={19} />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#D7BC82]">
+              تمت العملية بنجاح
+            </p>
+            <p className="mt-1 text-xs text-[#F5F0E7]">{success}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSuccess("")}
+            aria-label="إغلاق رسالة النجاح"
+            className="flex h-8 w-8 shrink-0 items-center justify-center text-white/60 transition hover:bg-white/10 hover:text-white"
+          >
+            <FaTimes size={13} />
+          </button>
         </div>
       )}
 
@@ -1745,6 +1799,134 @@ function Products() {
           </div>
         </div>
       )}
+
+      {/* Delete Confirmation Modal */}
+      {productToDelete && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-[#07130D]/75 p-4 backdrop-blur-sm animate-[awrmanFade_.2s_ease-out]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deletingProduct) {
+              setProductToDelete(null);
+            }
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-product-title"
+            className="w-full max-w-md overflow-hidden border border-[#C5A45E]/40 bg-[#FDFCFA] shadow-2xl animate-[awrmanPop_.3s_cubic-bezier(0.16,1,0.3,1)]"
+          >
+            {/* Header */}
+            <div className="relative overflow-hidden bg-[#10251C] px-6 pb-7 pt-8 text-center">
+              <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full border border-[#C5A45E]/10" />
+              <div className="absolute -bottom-16 -left-8 h-36 w-36 rounded-full border border-[#C5A45E]/10" />
+
+              <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-red-300/30 bg-red-400/10 text-red-300">
+                <FaTrash size={23} />
+              </div>
+
+              <h2
+                id="delete-product-title"
+                className="relative mt-4 font-[Amiri] text-2xl font-bold text-[#F5F0E7]"
+              >
+                تأكيد حذف المنتج
+              </h2>
+
+              <p className="relative mt-2 text-xs text-[#C9C9BB]">
+                يرجى التأكد قبل تنفيذ هذا الإجراء
+              </p>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-6 text-center">
+              <p className="text-sm leading-7 text-[#777D73]">
+                هل أنت متأكد من رغبتك في حذف المنتج التالي؟
+              </p>
+
+              <div className="mt-5 flex items-center gap-3 border border-[#E8E0D3] bg-[#F8F5EF] p-4 text-right">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center bg-[#EDE5D8] text-[#A98A49]">
+                  <FaBoxOpen size={21} />
+                </div>
+
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#10251C]">
+                    {productToDelete.name}
+                  </p>
+                  <p className="mt-1 text-xs text-[#92958D]">
+                    لن يظهر هذا المنتج في قائمة المنتجات بعد حذفه.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-start gap-2 bg-[#F8F3E8] p-3 text-right text-xs leading-6 text-[#806B3E]">
+                <FaInfoCircle className="mt-1 shrink-0" />
+                <p>لا يمكن التراجع عن عملية الحذف بعد تأكيدها.</p>
+              </div>
+
+              {/* Actions */}
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={deletingProduct}
+                  onClick={() => setProductToDelete(null)}
+                  className="flex items-center justify-center gap-2 border border-[#E8E0D3] bg-white px-4 py-3 text-sm font-semibold text-[#526052] transition hover:border-[#C5A45E] hover:bg-[#F8F5EF] disabled:opacity-50"
+                >
+                  <FaTimes size={12} />
+                  إلغاء
+                </button>
+
+                <button
+                  type="button"
+                  disabled={deletingProduct}
+                  onClick={confirmDeleteProduct}
+                  className="flex items-center justify-center gap-2 bg-[#A83D3D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#8E3030] disabled:cursor-wait disabled:opacity-60"
+                >
+                  {deletingProduct ? (
+                    <>
+                      <FaSyncAlt className="animate-spin" />
+                      جارٍ الحذف...
+                    </>
+                  ) : (
+                    <>
+                      <FaTrash size={12} />
+                      نعم، احذف المنتج
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <style>{`
+        @keyframes awrmanFade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+
+        @keyframes awrmanPop {
+          from {
+            opacity: 0;
+            transform: translateY(18px) scale(.96);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        @keyframes awrmanToast {
+          from {
+            opacity: 0;
+            transform: translate(-50%, -15px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+      `}</style>
     </div>
   );
 }
