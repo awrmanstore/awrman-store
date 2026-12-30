@@ -21,6 +21,7 @@ import AdminRoute from "./components/layout/AdminRoute";
 
 import Dashboard from "./pages/admin/Dashboard";
 import AdminProducts from "./pages/admin/Products";
+import AdminCategories from "./pages/admin/Categories";
 import AdminLogin from "./pages/auth/AdminLogin";
 
 function App() {
@@ -58,6 +59,7 @@ function App() {
         >
           <Route index element={<Dashboard />} />
           <Route path="products" element={<AdminProducts />} />
+          <Route path="categories" element={<AdminCategories />} />
         </Route>
 
         {/* صفحة غير موجودة */}
