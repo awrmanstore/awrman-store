@@ -70,7 +70,7 @@ function Products() {
       const matchesCategory =
         selectedCategory === "الكل" || productCategory === selectedCategory;
 
-      return matchesSearch && matchesCategory;
+      return product.active !== false && matchesSearch && matchesCategory;
     });
 
     if (sort === "price-low") {
@@ -91,6 +91,14 @@ function Products() {
   }, [products, search, selectedCategory, sort]);
 
   function handleAddToCart(product) {
+    if (
+      product.stock !== undefined &&
+      product.stock !== null &&
+      Number(product.stock) <= 0
+    ) {
+      return;
+    }
+
     addToCart(product);
     setAddedProduct(product.id);
 
@@ -104,6 +112,21 @@ function Products() {
       product.image ||
       product.images?.[0] ||
       "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=85"
+    );
+  }
+
+  // رابط المنتج: SEO Slug أولًا، ثم ID كحل احتياطي
+  function getProductPath(product) {
+    const slug = String(product.seoSlug || "").trim();
+
+    return `/products/${encodeURIComponent(slug || product.id)}`;
+  }
+
+  function hasStock(product) {
+    return (
+      product.stock === undefined ||
+      product.stock === null ||
+      Number(product.stock) > 0
     );
   }
 
@@ -238,7 +261,10 @@ function Products() {
                     key={product.id}
                     className="group overflow-hidden border border-[#EDE5D8] bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl"
                   >
-                    <div className="relative h-[290px] overflow-hidden bg-[#EDE5D8]">
+                    <Link
+                      to={getProductPath(product)}
+                      className="relative block h-[290px] overflow-hidden bg-[#EDE5D8]"
+                    >
                       <img
                         src={getProductImage(product)}
                         alt={product.name}
@@ -252,28 +278,24 @@ function Products() {
                         </span>
                       )}
 
-                      <button
-                        type="button"
-                        aria-label={`إضافة ${product.name} إلى السلة`}
-                        onClick={() => handleAddToCart(product)}
-                        className="absolute bottom-4 left-4 flex h-12 w-12 translate-y-0 items-center justify-center bg-[#C5A45E] text-[#10251C] opacity-100 transition duration-300 hover:bg-[#D7BC82] sm:translate-y-3 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100"
-                      >
-                        {addedProduct === product.id ? (
-                          <FaCheck />
-                        ) : (
-                          <FaShoppingBag />
-                        )}
-                      </button>
-                    </div>
+                      {Number(product.oldPrice) > Number(product.price) && (
+                        <span className="absolute left-4 top-4 bg-[#A98A49] px-3 py-2 text-xs font-bold text-white">
+                          خصم
+                        </span>
+                      )}
+                    </Link>
 
                     <div className="p-5">
                       <p className="mb-2 text-xs text-[#A98A49]">
                         {product.category}
                       </p>
 
-                      <h3 className="mb-3 font-[Amiri] text-2xl font-bold text-[#10251C]">
+                      <Link
+                        to={getProductPath(product)}
+                        className="mb-3 block font-[Amiri] text-2xl font-bold text-[#10251C] transition hover:text-[#A98A49]"
+                      >
                         {product.name}
-                      </h3>
+                      </Link>
 
                       <div className="mb-4 flex gap-1 text-xs text-[#C5A45E]">
                         {Array.from({
@@ -287,24 +309,51 @@ function Products() {
                       </div>
 
                       <div className="flex items-center justify-between border-t border-[#E8D9D6] pt-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-[#10251C]">
-                            {Number(product.price || 0)} ر.س
-                          </span>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-[#10251C]">
+                              {Number(product.price || 0)} ر.س
+                            </span>
 
-                          {product.oldPrice && (
-                            <span className="text-xs text-[#999] line-through">
-                              {product.oldPrice} ر.س
+                            {Number(product.oldPrice) >
+                              Number(product.price) && (
+                              <span className="text-xs text-[#999] line-through">
+                                {Number(product.oldPrice)} ر.س
+                              </span>
+                            )}
+                          </div>
+
+                          {!hasStock(product) && (
+                            <span className="text-xs text-red-600">
+                              نفدت الكمية
                             </span>
                           )}
                         </div>
 
-                        <Link
-                          to={`/products/${product.id}`}
-                          className="text-sm text-[#A98A49] transition hover:text-[#10251C]"
-                        >
-                          التفاصيل
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={
+                              !hasStock(product) || addedProduct === product.id
+                            }
+                            aria-label={`إضافة ${product.name} إلى السلة`}
+                            onClick={() => handleAddToCart(product)}
+                            className="flex h-10 w-10 items-center justify-center bg-[#C5A45E] text-[#10251C] transition hover:bg-[#D7BC82] disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {addedProduct === product.id ? (
+                              <FaCheck />
+                            ) : (
+                              <FaShoppingBag />
+                            )}
+                          </button>
+
+                          <Link
+                            to={getProductPath(product)}
+                            className="text-sm text-[#A98A49] transition hover:text-[#10251C]"
+                          >
+                            التفاصيل
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   </article>
