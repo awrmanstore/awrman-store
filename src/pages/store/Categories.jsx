@@ -1,46 +1,57 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaArrowLeft, FaLeaf, FaSeedling } from "react-icons/fa";
 
 import StoreHeader from "../../components/storefront/StoreHeader";
 import StoreFooter from "../../components/storefront/StoreFooter";
-
-const categories = [
-  {
-    id: "honey",
-    number: "01",
-    title: "العسل الطبيعي",
-    english: "NATURAL HONEY",
-    description:
-      "اكتشف تشكيلة مختارة من أجود أنواع العسل الطبيعي، بنكهاته الأصيلة وجودته المميزة.",
-    image:
-      "https://images.unsplash.com/photo-1587049352851-8d4e89133924?auto=format&fit=crop&w=1000&q=85",
-    count: "عسل طبيعي",
-  },
-  {
-    id: "bee-products",
-    number: "02",
-    title: "منتجات النحل",
-    english: "BEE PRODUCTS",
-    description:
-      "منتجات مستخلصة من عالم النحل، تجمع بين أصالة الطبيعة وتنوع الاستخدامات.",
-    image:
-      "https://images.unsplash.com/photo-1471943311424-646960669fbc?auto=format&fit=crop&w=1000&q=85",
-    count: "منتجات متنوعة",
-  },
-  {
-    id: "natural",
-    number: "03",
-    title: "المنتجات الطبيعية",
-    english: "NATURAL PRODUCTS",
-    description:
-      "مجموعة من المنتجات الطبيعية المختارة بعناية لتكون أقرب إلى بساطة الطبيعة.",
-    image:
-      "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=1000&q=85",
-    count: "منتجات طبيعية",
-  },
-];
+import { getCategories } from "../../services/categoryService";
 
 function Categories() {
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchCategories() {
+      try {
+        const result = await getCategories();
+
+        if (!cancelled) {
+          const activeCategories = result.filter(
+            (category) => category.active !== false,
+          );
+
+          setCategories(activeCategories);
+        }
+      } catch (err) {
+        console.error("Store categories error:", err);
+
+        if (!cancelled) {
+          setError("تعذر تحميل الأقسام حاليًا. يرجى المحاولة مرة أخرى.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    const timer = setTimeout(fetchCategories, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  function getCategoryLink(category) {
+    const identifier = category.slug || category.id;
+
+    return `/products?category=${encodeURIComponent(identifier)}`;
+  }
+
   return (
     <div dir="rtl" className="min-h-screen bg-[#F5F0E7] text-[#263329]">
       <StoreHeader />
@@ -89,68 +100,116 @@ function Categories() {
           </span>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
-          {categories.map((category) => (
-            <article
-              key={category.id}
-              className="group overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm transition duration-500 hover:-translate-y-1 hover:shadow-xl sm:rounded-3xl"
-            >
-              {/* Image */}
-              <Link
-                to={`/products?category=${category.id}`}
-                className="relative block aspect-[5/4] overflow-hidden bg-[#EDE5D8]"
+        {loading ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+            {[1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white sm:rounded-3xl"
               >
-                <img
-                  src={category.image}
-                  alt={category.title}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                />
-
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0B1A13]/80 via-[#0B1A13]/10 to-transparent" />
-
-                <span className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-[#10251C]/50 text-[10px] font-semibold text-white backdrop-blur-sm">
-                  {category.number}
-                </span>
-
-                <div className="absolute bottom-4 right-4 left-4">
-                  <span className="text-[8px] font-semibold tracking-[3px] text-[#D7BC82] sm:text-[9px]">
-                    {category.english}
-                  </span>
-
-                  <h3
-                    style={{ color: "#FFFFFF" }}
-                    className="mt-1 font-[Amiri] text-2xl font-bold sm:text-3xl"
-                  >
-                    {category.title}
-                  </h3>
-                </div>
-              </Link>
-
-              {/* Content */}
-              <div className="p-4 sm:p-5">
-                <p className="min-h-[52px] text-xs leading-7 text-[#777D73] sm:text-sm">
-                  {category.description}
-                </p>
-
-                <div className="mt-4 flex items-center justify-between border-t border-[#EDE5D8] pt-4">
-                  <span className="flex items-center gap-2 text-[10px] font-medium text-[#A98A49] sm:text-xs">
-                    <FaLeaf />
-                    {category.count}
-                  </span>
-
-                  <Link
-                    to={`/products?category=${category.id}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#10251C] text-[#D7BC82] transition hover:bg-[#C5A45E] hover:text-[#10251C]"
-                    aria-label={`تصفح ${category.title}`}
-                  >
-                    <FaArrowLeft size={12} />
-                  </Link>
+                <div className="aspect-[5/4] animate-pulse bg-[#EDE5D8]" />
+                <div className="space-y-3 p-5">
+                  <div className="h-5 w-1/2 animate-pulse rounded bg-[#EDE5D8]" />
+                  <div className="h-4 w-full animate-pulse rounded bg-[#EDE5D8]" />
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-[#EDE5D8]" />
                 </div>
               </div>
-            </article>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-red-200 bg-white px-5 py-12 text-center">
+            <p className="text-sm text-red-600">{error}</p>
+          </div>
+        ) : categories.length === 0 ? (
+          <div className="rounded-2xl border border-[#E5DED1] bg-white px-5 py-12 text-center">
+            <FaSeedling className="mx-auto mb-4 text-3xl text-[#C5A45E]" />
+
+            <h3 className="font-[Amiri] text-xl font-bold text-[#10251C]">
+              لا توجد أقسام متاحة حاليًا
+            </h3>
+
+            <p className="mt-2 text-xs leading-7 text-[#777D73]">
+              ستظهر الأقسام هنا بمجرد إضافتها وتفعيلها من لوحة التحكم.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+            {categories.map((category, index) => {
+              const title = category.name || category.title || "قسم جديد";
+              const image = category.image || "";
+              const description = category.description || "";
+              const english = category.english || "AWRMAN COLLECTION";
+
+              return (
+                <article
+                  key={category.id}
+                  className="group overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm transition duration-500 hover:-translate-y-1 hover:shadow-xl sm:rounded-3xl"
+                >
+                  {/* Image */}
+                  <Link
+                    to={getCategoryLink(category)}
+                    className="relative block aspect-[5/4] overflow-hidden bg-[#EDE5D8]"
+                  >
+                    {image ? (
+                      <img
+                        src={image}
+                        alt={title}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-[#EDE5D8]">
+                        <FaSeedling className="text-5xl text-[#A98A49]/50" />
+                      </div>
+                    )}
+
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B1A13]/80 via-[#0B1A13]/10 to-transparent" />
+
+                    <span className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-[#10251C]/50 text-[10px] font-semibold text-white backdrop-blur-sm">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+
+                    <div className="absolute bottom-4 right-4 left-4">
+                      <span className="text-[8px] font-semibold tracking-[3px] text-[#D7BC82] sm:text-[9px]">
+                        {english}
+                      </span>
+
+                      <h3
+                        style={{ color: "#FFFFFF" }}
+                        className="mt-1 font-[Amiri] text-2xl font-bold sm:text-3xl"
+                      >
+                        {title}
+                      </h3>
+                    </div>
+                  </Link>
+
+                  {/* Content */}
+                  <div className="p-4 sm:p-5">
+                    <p className="min-h-[52px] text-xs leading-7 text-[#777D73] sm:text-sm">
+                      {description ||
+                        "اكتشف منتجات هذا القسم من مجموعة اورمان."}
+                    </p>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-[#EDE5D8] pt-4">
+                      <span className="flex items-center gap-2 text-[10px] font-medium text-[#A98A49] sm:text-xs">
+                        <FaLeaf />
+                        {category.count || "منتجات متنوعة"}
+                      </span>
+
+                      <Link
+                        to={getCategoryLink(category)}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#10251C] text-[#D7BC82] transition hover:bg-[#C5A45E] hover:text-[#10251C]"
+                        aria-label={`تصفح ${title}`}
+                      >
+                        <FaArrowLeft size={12} />
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
 
         {/* Bottom Banner */}
         <section className="relative mt-10 overflow-hidden rounded-2xl bg-[#10251C] px-5 py-8 text-center sm:mt-16 sm:rounded-3xl sm:px-10 sm:py-12">
