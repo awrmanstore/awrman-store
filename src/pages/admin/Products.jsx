@@ -38,6 +38,7 @@ import { uploadProductImage } from "../../services/cloudinaryService";
 const EMPTY_FORM = {
   name: "",
   category: "",
+  categoryId: "",
   description: "",
   badge: "",
   price: "",
@@ -374,6 +375,9 @@ function Products() {
   const [saving, setSaving] = useState(false);
   const [showSeoPreview, setShowSeoPreview] = useState(true);
 
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+
   const imageInputRef = useRef(null);
   const previewUrlsRef = useRef(new Set());
 
@@ -399,6 +403,54 @@ function Products() {
 
     return () => clearTimeout(timer);
   }, [loadProducts]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchCategories() {
+      try {
+        const currentUser = auth.currentUser;
+
+        if (!currentUser) {
+          throw new Error("يجب تسجيل الدخول أولًا.");
+        }
+
+        const token = await currentUser.getIdToken();
+
+        const response = await fetch("/api/admin-categories", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "تعذر تحميل التصنيفات.");
+        }
+
+        if (!cancelled) {
+          setCategories(
+            (result.categories || []).filter(
+              (category) => category.active !== false,
+            ),
+          );
+        }
+      } catch (err) {
+        console.error("Categories loading error:", err);
+        if (!cancelled) setFormError(err.message);
+      } finally {
+        if (!cancelled) setCategoriesLoading(false);
+      }
+    }
+
+    const timer = setTimeout(fetchCategories, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!showAddModal) return;
@@ -641,7 +693,7 @@ function Products() {
 
   function validateForm() {
     if (!form.name.trim()) return "يرجى إدخال اسم المنتج.";
-    if (!form.category.trim()) return "يرجى إدخال تصنيف المنتج.";
+    if (!form.categoryId) return "يرجى اختيار تصنيف المنتج.";
     if (!form.description.trim()) return "يرجى إدخال وصف المنتج.";
 
     if (form.price === "" || Number(form.price) < 0) {
@@ -1071,14 +1123,43 @@ function Products() {
                   </Field>
 
                   <Field label="التصنيف" required>
-                    <input
-                      value={form.category}
-                      onChange={(event) =>
-                        updateField("category", event.target.value)
-                      }
-                      placeholder="مثال: العسل الطبيعي"
+                    <select
+                      value={form.categoryId}
+                      onChange={(event) => {
+                        const selectedCategory = categories.find(
+                          (category) => category.id === event.target.value,
+                        );
+
+                        setForm((current) => ({
+                          ...current,
+                          categoryId: selectedCategory?.id || "",
+                          category:
+                            selectedCategory?.name ||
+                            selectedCategory?.title ||
+                            "",
+                        }));
+                      }}
                       className={inputClass}
-                    />
+                      disabled={categoriesLoading}
+                    >
+                      <option value="">
+                        {categoriesLoading
+                          ? "جارٍ تحميل التصنيفات..."
+                          : "اختر تصنيف المنتج"}
+                      </option>
+
+                      {categories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name || category.title}
+                        </option>
+                      ))}
+                    </select>
+
+                    {!categoriesLoading && categories.length === 0 && (
+                      <p className="mt-2 text-xs text-red-600">
+                        لا توجد تصنيفات نشطة. أضف تصنيفًا من لوحة التحكم أولًا.
+                      </p>
+                    )}
                   </Field>
                 </div>
 
