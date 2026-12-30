@@ -368,6 +368,7 @@ function Products() {
   const [error, setError] = useState("");
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingProductId, setEditingProductId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [selectedImages, setSelectedImages] = useState([]);
   const [formError, setFormError] = useState("");
@@ -538,10 +539,72 @@ function Products() {
 
   function openAddModal() {
     clearImagePreviews();
+    setEditingProductId(null);
     setForm(EMPTY_FORM);
     setSelectedImages([]);
     setFormError("");
     setSuccess("");
+    setShowAddModal(true);
+  }
+
+  function openEditModal(product) {
+    clearImagePreviews();
+
+    const productImages =
+      Array.isArray(product.imageDetails) && product.imageDetails.length
+        ? product.imageDetails
+        : (product.images?.length ? product.images : [product.image]).filter(
+            Boolean,
+          );
+
+    const normalizedImages = productImages.map((image, index) => {
+      const imageData = typeof image === "string" ? { url: image } : image;
+
+      return {
+        id: `existing-${product.id}-${index}`,
+        file: null,
+        url: imageData.url,
+        localPreview: null,
+        status: "done",
+        uploaded: {
+          url: imageData.url,
+          public_id: imageData.public_id || "",
+          width: imageData.width ?? null,
+          height: imageData.height ?? null,
+          format: imageData.format || "",
+          bytes: imageData.bytes ?? null,
+          alt: imageData.alt || "",
+        },
+        error: "",
+      };
+    });
+
+    setEditingProductId(product.id);
+
+    setForm({
+      name: product.name || "",
+      category: product.category || "",
+      categoryId: product.categoryId || "",
+      description: product.description || "",
+      badge: product.badge || "",
+      price: String(product.price ?? ""),
+      oldPrice:
+        product.oldPrice === null || product.oldPrice === undefined
+          ? ""
+          : String(product.oldPrice),
+      stock: String(product.stock ?? 0),
+      sku: product.sku || "",
+      rating: String(product.rating ?? 5),
+      active: product.active !== false,
+      seoTitle: product.seoTitle || "",
+      seoSlug: product.seoSlug || "",
+      seoDescription: product.seoDescription || "",
+    });
+
+    setSelectedImages(normalizedImages);
+    setFormError("");
+    setSuccess("");
+    setShowSeoPreview(true);
     setShowAddModal(true);
   }
 
@@ -550,6 +613,7 @@ function Products() {
 
     clearImagePreviews();
     setSelectedImages([]);
+    setEditingProductId(null);
     setShowAddModal(false);
     setFormError("");
   }
@@ -696,11 +760,18 @@ function Products() {
     if (!form.categoryId) return "يرجى اختيار تصنيف المنتج.";
     if (!form.description.trim()) return "يرجى إدخال وصف المنتج.";
 
-    if (form.price === "" || Number(form.price) < 0) {
+    if (
+      form.price === "" ||
+      !Number.isFinite(Number(form.price)) ||
+      Number(form.price) < 0
+    ) {
       return "يرجى إدخال سعر صحيح.";
     }
 
-    if (form.oldPrice !== "" && Number(form.oldPrice) < 0) {
+    if (
+      form.oldPrice !== "" &&
+      (!Number.isFinite(Number(form.oldPrice)) || Number(form.oldPrice) < 0)
+    ) {
       return "السعر قبل الخصم غير صحيح.";
     }
 
@@ -710,6 +781,14 @@ function Products() {
       Number(form.stock) < 0
     ) {
       return "يرجى إدخال كمية مخزون صحيحة.";
+    }
+
+    if (
+      !Number.isFinite(Number(form.rating)) ||
+      Number(form.rating) < 0 ||
+      Number(form.rating) > 5
+    ) {
+      return "يرجى اختيار تقييم صحيح.";
     }
 
     if (!form.seoSlug.trim()) {
@@ -728,12 +807,13 @@ function Products() {
       return "هناك صور لم يتم رفعها بنجاح. احذفها وأعد اختيارها.";
     }
 
-    if (
-      products.some(
-        (product) =>
-          product.seoSlug?.toLowerCase() === form.seoSlug.trim().toLowerCase(),
-      )
-    ) {
+    const duplicateSlug = products.some(
+      (product) =>
+        product.id !== editingProductId &&
+        product.seoSlug?.toLowerCase() === form.seoSlug.trim().toLowerCase(),
+    );
+
+    if (duplicateSlug) {
       return "رابط SEO مستخدم بالفعل لمنتج آخر.";
     }
 
@@ -766,6 +846,7 @@ function Products() {
       }
 
       const token = await currentUser.getIdToken();
+
       const payload = {
         ...form,
         price: Number(form.price),
@@ -775,8 +856,14 @@ function Products() {
         images: selectedImages.map((image) => image.uploaded).filter(Boolean),
       };
 
-      const response = await fetch("/api/admin-products", {
-        method: "POST",
+      const isEditing = Boolean(editingProductId);
+
+      const endpoint = isEditing
+        ? `/api/admin-products?id=${encodeURIComponent(editingProductId)}`
+        : "/api/admin-products";
+
+      const response = await fetch(endpoint, {
+        method: isEditing ? "PUT" : "POST",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -787,20 +874,69 @@ function Products() {
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "تعذر حفظ المنتج. حاول مرة أخرى.");
+        throw new Error(
+          result.message ||
+            (isEditing
+              ? "تعذر تعديل المنتج. حاول مرة أخرى."
+              : "تعذر حفظ المنتج. حاول مرة أخرى."),
+        );
       }
 
       clearImagePreviews();
       setSelectedImages([]);
       setForm(EMPTY_FORM);
+      setEditingProductId(null);
       setShowAddModal(false);
-      setSuccess("تمت إضافة المنتج بنجاح.");
+
+      setSuccess(
+        isEditing ? "تم تعديل المنتج بنجاح." : "تمت إضافة المنتج بنجاح.",
+      );
+
       await loadProducts();
     } catch (saveError) {
       console.error("Product save error:", saveError);
       setFormError(saveError.message || "حدث خطأ أثناء حفظ المنتج.");
     } finally {
       setSaving(false);
+    }
+  }
+  async function handleDeleteProduct(product) {
+    const confirmed = window.confirm(
+      `هل أنت متأكد من حذف المنتج "${product.name}"؟\n\nلن يمكن التراجع عن هذا الإجراء.`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const currentUser = auth.currentUser;
+
+      if (!currentUser) {
+        throw new Error("انتهت جلسة الدخول. سجّل الدخول مجددًا.");
+      }
+
+      const token = await currentUser.getIdToken();
+
+      const response = await fetch(
+        `/api/admin-products?id=${encodeURIComponent(product.id)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "تعذر حذف المنتج.");
+      }
+
+      setSuccess("تم حذف المنتج بنجاح.");
+      await loadProducts();
+    } catch (deleteError) {
+      console.error("Product delete error:", deleteError);
+      setError(deleteError.message || "حدث خطأ أثناء حذف المنتج.");
     }
   }
 
@@ -1034,18 +1170,18 @@ function Products() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          disabled
-                          title="التعديل سيُفعّل لاحقًا"
-                          className="flex h-9 w-9 cursor-not-allowed items-center justify-center bg-[#F5F0E7] text-[#A98A49] opacity-50"
+                          onClick={() => openEditModal(product)}
+                          title="تعديل المنتج"
+                          className="flex h-9 w-9 items-center justify-center bg-[#F5F0E7] text-[#A98A49] transition hover:bg-[#10251C] hover:text-[#D7BC82]"
                         >
                           <FaEdit size={13} />
                         </button>
 
                         <button
                           type="button"
-                          disabled
-                          title="الحذف سيُفعّل لاحقًا"
-                          className="flex h-9 w-9 cursor-not-allowed items-center justify-center bg-red-50 text-red-400 opacity-50"
+                          onClick={() => handleDeleteProduct(product)}
+                          title="حذف المنتج"
+                          className="flex h-9 w-9 items-center justify-center bg-red-50 text-red-500 transition hover:bg-red-500 hover:text-white"
                         >
                           <FaTrash size={13} />
                         </button>
@@ -1077,15 +1213,17 @@ function Products() {
             <div className="flex items-center justify-between bg-[#10251C] px-5 py-5 text-white md:px-8">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center border border-[#C5A45E]/40 text-[#D7BC82]">
-                  <FaPlus />
+                  {editingProductId ? <FaEdit /> : <FaPlus />}
                 </div>
 
                 <div>
                   <h2 className="font-[Amiri] text-2xl font-bold text-[#F5F0E7]">
-                    إضافة منتج جديد
+                    {editingProductId ? "تعديل المنتج" : "إضافة منتج جديد"}
                   </h2>
                   <p className="mt-1 text-xs text-[#C9C9BB]">
-                    أضف منتجك إلى مجموعة اورمان
+                    {editingProductId
+                      ? "حدّث بيانات المنتج وصوره في متجر اورمان"
+                      : "أضف منتجك إلى مجموعة اورمان"}{" "}
                   </p>
                 </div>
               </div>
@@ -1589,7 +1727,13 @@ function Products() {
                     ) : (
                       <FaCheckCircle />
                     )}
-                    {saving ? "جارٍ حفظ المنتج..." : "حفظ المنتج"}
+                    {saving
+                      ? editingProductId
+                        ? "جارٍ تعديل المنتج..."
+                        : "جارٍ حفظ المنتج..."
+                      : editingProductId
+                        ? "حفظ التعديلات"
+                        : "حفظ المنتج"}
                   </button>
                 </div>
               </div>

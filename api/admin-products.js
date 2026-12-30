@@ -173,163 +173,280 @@ function createSlug(value) {
     .replace(/-+/g, "-");
 }
 
-export default async function handler(req, res) {
-  if (req.method !== "POST") {
-    return sendError(res, 405, "طريقة الطلب غير مسموحة");
+function getProductId(req) {
+  return cleanText(req.query?.id, 150);
+}
+
+async function verifyAdmin(req, res) {
+  const authorization = req.headers.authorization || "";
+
+  if (!authorization.startsWith("Bearer ")) {
+    sendError(res, 401, "يجب تسجيل الدخول أولًا");
+    return false;
   }
 
+  const token = authorization.slice(7);
+  const decodedToken = await getAuth().verifyIdToken(token);
+
+  if (decodedToken.uid !== ADMIN_UID) {
+    sendError(res, 403, "ليس لديك صلاحية إدارة المنتجات");
+    return false;
+  }
+
+  return true;
+}
+
+async function getCategoryData(db, categoryId) {
+  if (!categoryId) {
+    throw new Error("يرجى اختيار تصنيف المنتج");
+  }
+
+  const categorySnapshot = await db
+    .collection("categories")
+    .doc(categoryId)
+    .get();
+
+  if (!categorySnapshot.exists) {
+    throw new Error("التصنيف المحدد غير موجود");
+  }
+
+  const categoryData = categorySnapshot.data();
+
+  if (categoryData.active === false) {
+    throw new Error("هذا التصنيف غير نشط");
+  }
+
+  const categoryName = cleanText(categoryData.name || categoryData.title, 100);
+
+  if (!categoryName) {
+    throw new Error("اسم التصنيف غير صالح");
+  }
+
+  return {
+    categoryId,
+    category: categoryName,
+    categorySlug: cleanText(categoryData.slug, 150),
+  };
+}
+
+async function checkDuplicateSlug(productsRef, seoSlug, currentId = "") {
+  const snapshot = await productsRef
+    .where("seoSlug", "==", seoSlug)
+    .limit(10)
+    .get();
+
+  return snapshot.docs.some((doc) => doc.id !== currentId);
+}
+
+function buildProductData(body, categoryData, previousData = null) {
+  const name = cleanText(body.name, 200);
+
+  if (!name) {
+    throw new Error("اسم المنتج مطلوب");
+  }
+
+  const description = sanitizeDescription(body.description || "");
+
+  if (!description.trim()) {
+    throw new Error("وصف المنتج مطلوب");
+  }
+
+  const price = parseNumber(body.price, "السعر");
+
+  const oldPrice =
+    body.oldPrice === "" ||
+    body.oldPrice === null ||
+    body.oldPrice === undefined
+      ? null
+      : parseNumber(body.oldPrice, "السعر السابق");
+
+  const stock = parseNumber(body.stock ?? 0, "المخزون", {
+    integer: true,
+  });
+
+  const rating = parseNumber(body.rating ?? 0, "التقييم", {
+    max: 5,
+  });
+
+  const images = normalizeImages(body.images);
+
+  if (!images.length) {
+    throw new Error("يجب رفع صورة واحدة على الأقل");
+  }
+
+  const imageUrls = images.map((item) => item.url);
+  const primaryImage = imageUrls[0];
+
+  const seoTitle = cleanText(body.seoTitle || name, 200);
+
+  const seoDescription = cleanText(
+    body.seoDescription || description.replace(/<[^>]*>/g, " "),
+    300,
+  );
+
+  const seoSlug = createSlug(body.seoSlug || name);
+
+  if (!seoSlug) {
+    throw new Error("رابط SEO غير صالح");
+  }
+
+  return {
+    name,
+
+    ...categoryData,
+
+    description,
+    price,
+    oldPrice,
+    stock,
+
+    sku: cleanText(body.sku, 100),
+    badge: cleanText(body.badge, 100),
+    rating,
+
+    active: body.active !== false,
+
+    image: primaryImage,
+    images: imageUrls,
+    imageDetails: images,
+
+    seoTitle,
+    seoSlug,
+    seoDescription,
+
+    updatedAt: FieldValue.serverTimestamp(),
+
+    ...(previousData
+      ? {}
+      : {
+          createdAt: FieldValue.serverTimestamp(),
+        }),
+  };
+}
+
+export default async function handler(req, res) {
   try {
-    const authorization = req.headers.authorization || "";
-
-    if (!authorization.startsWith("Bearer ")) {
-      return sendError(res, 401, "يجب تسجيل الدخول أولًا");
-    }
-
     initializeFirebaseAdmin();
 
-    const token = authorization.slice(7);
-    const decodedToken = await getAuth().verifyIdToken(token);
+    // التحقق من صلاحية المدير لجميع العمليات
+    const isAdmin = await verifyAdmin(req, res);
 
-    if (decodedToken.uid !== ADMIN_UID) {
-      return sendError(res, 403, "ليس لديك صلاحية إضافة المنتجات");
-    }
-
-    const body = req.body || {};
-
-    const name = cleanText(body.name, 200);
-    const categoryId = cleanText(body.categoryId, 150);
-    const description = sanitizeDescription(body.description || "");
-
-    if (!name) {
-      return sendError(res, 400, "اسم المنتج مطلوب");
-    }
-
-    if (!categoryId) {
-      return sendError(res, 400, "يرجى اختيار تصنيف المنتج");
-    }
-
-    if (!description.trim()) {
-      return sendError(res, 400, "وصف المنتج مطلوب");
-    }
+    if (!isAdmin) return;
 
     const db = getFirestore();
-
-    // التحقق من التصنيف مباشرة من Firestore
-    const categoryRef = db.collection("categories").doc(categoryId);
-    const categorySnapshot = await categoryRef.get();
-
-    if (!categorySnapshot.exists) {
-      return sendError(res, 400, "التصنيف المحدد غير موجود");
-    }
-
-    const categoryData = categorySnapshot.data();
-
-    if (categoryData.active === false) {
-      return sendError(res, 400, "هذا التصنيف غير نشط");
-    }
-
-    const categoryName = cleanText(
-      categoryData.name || categoryData.title,
-      100,
-    );
-
-    if (!categoryName) {
-      return sendError(res, 400, "اسم التصنيف غير صالح");
-    }
-
-    const categorySlug = cleanText(categoryData.slug, 150);
-
-    const price = parseNumber(body.price, "السعر");
-
-    const oldPrice =
-      body.oldPrice === "" ||
-      body.oldPrice === null ||
-      body.oldPrice === undefined
-        ? null
-        : parseNumber(body.oldPrice, "السعر السابق");
-
-    const stock = parseNumber(body.stock ?? 0, "المخزون", {
-      integer: true,
-    });
-
-    const rating = parseNumber(body.rating ?? 0, "التقييم", {
-      max: 5,
-    });
-
-    const images = normalizeImages(body.images);
-
-    if (!images.length) {
-      return sendError(res, 400, "يجب رفع صورة واحدة على الأقل");
-    }
-
-    const imageUrls = images.map((item) => item.url);
-    const primaryImage = imageUrls[0];
-
-    const seoTitle = cleanText(body.seoTitle || name, 200);
-    const seoDescription = cleanText(
-      body.seoDescription || description.replace(/<[^>]*>/g, " "),
-      300,
-    );
-
-    const seoSlug = createSlug(body.seoSlug || name);
-
-    if (!seoSlug) {
-      return sendError(res, 400, "رابط SEO غير صالح");
-    }
-
     const productsRef = db.collection("products");
 
-    const duplicateSlug = await productsRef
-      .where("seoSlug", "==", seoSlug)
-      .limit(1)
-      .get();
+    // ==========================================
+    // إضافة منتج جديد
+    // ==========================================
+    if (req.method === "POST") {
+      const body = req.body || {};
 
-    if (!duplicateSlug.empty) {
-      return sendError(res, 409, "رابط SEO مستخدم بالفعل، اختر رابطًا آخر");
+      const categoryData = await getCategoryData(
+        db,
+        cleanText(body.categoryId, 150),
+      );
+
+      const productData = buildProductData(body, categoryData);
+
+      const duplicate = await checkDuplicateSlug(
+        productsRef,
+        productData.seoSlug,
+      );
+
+      if (duplicate) {
+        return sendError(res, 409, "رابط SEO مستخدم بالفعل، اختر رابطًا آخر");
+      }
+
+      const productRef = productsRef.doc();
+
+      await productRef.set(productData);
+
+      return res.status(201).json({
+        success: true,
+        message: "تمت إضافة المنتج بنجاح",
+        productId: productRef.id,
+      });
     }
 
-    const productData = {
-      name,
+    // ==========================================
+    // تعديل منتج
+    // ==========================================
+    if (req.method === "PUT") {
+      const productId = getProductId(req);
 
-      // بيانات التصنيف المعتمدة من Firestore
-      categoryId,
-      category: categoryName,
-      categorySlug,
+      if (!productId) {
+        return sendError(res, 400, "معرّف المنتج مطلوب للتعديل");
+      }
 
-      description,
-      price,
-      oldPrice,
-      stock,
+      const productRef = productsRef.doc(productId);
+      const productSnapshot = await productRef.get();
 
-      sku: cleanText(body.sku, 100),
-      badge: cleanText(body.badge, 100),
-      rating,
+      if (!productSnapshot.exists) {
+        return sendError(res, 404, "المنتج المطلوب غير موجود");
+      }
 
-      active: body.active !== false,
+      const body = req.body || {};
 
-      image: primaryImage,
-      images: imageUrls,
-      imageDetails: images,
+      const categoryData = await getCategoryData(
+        db,
+        cleanText(body.categoryId, 150),
+      );
 
-      seoTitle,
-      seoSlug,
-      seoDescription,
+      const productData = buildProductData(
+        body,
+        categoryData,
+        productSnapshot.data(),
+      );
 
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
+      const duplicate = await checkDuplicateSlug(
+        productsRef,
+        productData.seoSlug,
+        productId,
+      );
 
-    const productRef = productsRef.doc();
+      if (duplicate) {
+        return sendError(res, 409, "رابط SEO مستخدم بالفعل لمنتج آخر");
+      }
 
-    await productRef.set(productData);
+      await productRef.update(productData);
 
-    return res.status(201).json({
-      success: true,
-      message: "تمت إضافة المنتج بنجاح",
-      productId: productRef.id,
-    });
+      return res.status(200).json({
+        success: true,
+        message: "تم تعديل المنتج بنجاح",
+        productId,
+      });
+    }
+
+    // ==========================================
+    // حذف منتج
+    // ==========================================
+    if (req.method === "DELETE") {
+      const productId = getProductId(req);
+
+      if (!productId) {
+        return sendError(res, 400, "معرّف المنتج مطلوب للحذف");
+      }
+
+      const productRef = productsRef.doc(productId);
+      const productSnapshot = await productRef.get();
+
+      if (!productSnapshot.exists) {
+        return sendError(res, 404, "المنتج المطلوب غير موجود");
+      }
+
+      await productRef.delete();
+
+      return res.status(200).json({
+        success: true,
+        message: "تم حذف المنتج بنجاح",
+        productId,
+      });
+    }
+
+    return sendError(res, 405, "طريقة الطلب غير مسموحة");
   } catch (error) {
-    console.error("Admin create product error:", error);
+    console.error("Admin products API error:", error);
 
     if (
       error.code === "auth/invalid-id-token" ||
@@ -342,6 +459,21 @@ export default async function handler(req, res) {
       return sendError(res, 400, error.message);
     }
 
-    return sendError(res, 500, "تعذر حفظ المنتج، حاول مرة أخرى");
+    const validationErrors = [
+      "اسم المنتج مطلوب",
+      "وصف المنتج مطلوب",
+      "يرجى اختيار تصنيف المنتج",
+      "التصنيف المحدد غير موجود",
+      "هذا التصنيف غير نشط",
+      "اسم التصنيف غير صالح",
+      "يجب رفع صورة واحدة على الأقل",
+      "رابط SEO غير صالح",
+    ];
+
+    if (validationErrors.includes(error.message)) {
+      return sendError(res, 400, error.message);
+    }
+
+    return sendError(res, 500, "حدث خطأ أثناء تنفيذ العملية");
   }
 }
