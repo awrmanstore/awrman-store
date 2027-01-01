@@ -346,7 +346,29 @@ export default async function handler(req, res) {
         order: serializeOrder(updatedSnapshot),
       });
     }
+    // حذف طلب موجود
+    if (req.method === "DELETE") {
+      const orderId = String(req.query.id || "").trim();
 
+      if (!orderId) {
+        return sendError(res, 400, "رقم الطلب غير صالح");
+      }
+
+      const orderRef = db.collection("orders").doc(orderId);
+      const orderSnapshot = await orderRef.get();
+
+      if (!orderSnapshot.exists) {
+        return sendError(res, 404, "الطلب غير موجود");
+      }
+
+      await orderRef.delete();
+
+      return res.status(200).json({
+        success: true,
+        message: "تم حذف الطلب بنجاح",
+        orderId,
+      });
+    }
     return sendError(res, 405, "طريقة الطلب غير مسموحة");
   } catch (error) {
     console.error("Admin orders error:", error);

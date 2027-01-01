@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   FaShoppingBag,
   FaSearch,
@@ -145,6 +146,7 @@ function StatCard({ title, value, icon: Icon, color, description }) {
 
 function Orders() {
   const [orders, setOrders] = useState([]);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -967,11 +969,7 @@ function Orders() {
                       <td className="px-5 py-4 text-center">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedOrder(order);
-                            setIsEditing(false);
-                            setEditForm(null);
-                          }}
+                          onClick={() => navigate(`/admin/orders/${order.id}`)}
                           title="عرض تفاصيل الطلب"
                           className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#F5F0E7] text-[#A98A49] transition hover:bg-[#10251C] hover:text-white"
                         >
