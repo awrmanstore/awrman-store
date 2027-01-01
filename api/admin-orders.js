@@ -84,9 +84,9 @@ async function verifyAdmin(req) {
 
 export default async function handler(req, res) {
   try {
-    await verifyAdmin(req);
-
     const db = getAdminDb();
+
+    await verifyAdmin(req);
 
     // جلب جميع الطلبات
     if (req.method === "GET") {
