@@ -89,19 +89,24 @@ function AccordionSection({
   title,
   description,
   defaultOpen = false,
+  completed = false,
   children,
 }) {
   return (
     <details
       open={defaultOpen}
-      className="group overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm"
+      className="checkout-accordion group overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm transition-all duration-300"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 transition hover:bg-[#FBF9F5] sm:px-7 sm:py-5 [&::-webkit-details-marker]:hidden">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
+      <summary className="checkout-accordion-header relative flex cursor-pointer list-none items-center gap-3 overflow-hidden px-4 py-4 transition-all duration-300 sm:px-7 sm:py-5 [&::-webkit-details-marker]:hidden">
+        <div className="absolute inset-0 bg-gradient-to-l from-[#F1EBDD] via-[#FBF9F5] to-white opacity-90 transition-opacity duration-300 group-open:opacity-100" />
+
+        <div className="absolute right-0 top-0 h-full w-1 bg-[#C5A45E] opacity-50 transition-all duration-300 group-open:w-1.5 group-open:opacity-100" />
+
+        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E5DED1] bg-white text-[#A98A49] shadow-sm transition-all duration-300 group-open:border-[#C5A45E] group-open:bg-[#10251C] group-open:text-[#D7BC82] sm:h-11 sm:w-11">
           {icon}
         </div>
 
-        <div className="min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
             {title}
           </h2>
@@ -109,14 +114,25 @@ function AccordionSection({
           <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
             {description}
           </p>
+
+          {completed && (
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-[9px] font-bold text-green-700 transition-all duration-300 sm:text-[10px]">
+              <FaCheck size={9} />
+              مكتمل
+            </span>
+          )}
         </div>
 
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] transition group-open:rotate-180">
-          <FaChevronDown size={12} />
+        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5DED1] bg-white text-[#A98A49] shadow-sm transition-all duration-500 group-open:rotate-180 group-open:border-[#10251C] group-open:bg-[#10251C] group-open:text-[#D7BC82]">
+          <FaChevronDown size={11} />
         </div>
       </summary>
 
-      <div className="border-t border-[#EDE5D8]">{children}</div>
+      <div className="checkout-accordion-content grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-500 ease-in-out group-open:grid-rows-[1fr] group-open:opacity-100">
+        <div className="min-h-0 overflow-hidden">
+          <div className="border-t border-[#EDE5D8]">{children}</div>
+        </div>
+      </div>
     </details>
   );
 }
@@ -251,6 +267,20 @@ function Checkout() {
   const totalWithShipping =
     shippingCost !== null ? cartTotal + shippingCost : null;
 
+  const customerCompleted =
+    Boolean(formData.name.trim()) &&
+    Boolean(formData.phoneCode) &&
+    Boolean(formData.phone.trim());
+
+  const addressCompleted =
+    Boolean(formData.country) &&
+    Boolean(formData.city.trim()) &&
+    Boolean(formData.neighborhood.trim()) &&
+    Boolean(formData.address.trim());
+
+  const shippingCompleted = Boolean(selectedCompany && selectedOption);
+
+  const paymentCompleted = true;
   function handleChange(event) {
     const { name, value } = event.target;
 
@@ -505,6 +535,7 @@ function Checkout() {
                 title="معلومات العميل"
                 description="أدخل معلومات التواصل الخاصة بك"
                 defaultOpen
+                completed={customerCompleted}
               >
                 <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-7">
                   <div className="sm:col-span-2">
@@ -576,6 +607,7 @@ function Checkout() {
                 icon={<FaMapMarkerAlt size={15} />}
                 title="عنوان التوصيل"
                 description="أين ترغب في استلام طلبك؟"
+                completed={addressCompleted}
               >
                 <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-7">
                   <div>
@@ -676,6 +708,7 @@ function Checkout() {
                 icon={<FaTruck size={15} />}
                 title="شركة الشحن والتوصيل"
                 description="اختر الشركة وطريقة التوصيل المناسبة"
+                completed={shippingCompleted}
               >
                 <div className="space-y-5 p-4 sm:p-7">
                   {shippingLoading ? (
@@ -889,6 +922,7 @@ function Checkout() {
                 icon={<FaCreditCard size={15} />}
                 title="طريقة الدفع"
                 description="طريقة الدفع المتاحة حاليًا"
+                completed={paymentCompleted}
               >
                 <div className="p-4 sm:p-7">
                   <div className="flex items-center gap-3 rounded-xl border border-[#C5A45E] bg-[#FBF9F5] p-3.5 sm:gap-4 sm:p-5">

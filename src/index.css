@@ -461,3 +461,40 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+
+/* Awrman Checkout Accordion */
+
+.checkout-accordion {
+  transition:
+    border-color 300ms ease,
+    box-shadow 300ms ease;
+}
+
+.checkout-accordion[open] {
+  border-color: #d5c39c;
+  box-shadow: 0 8px 25px rgba(16, 37, 28, 0.055);
+}
+
+.checkout-accordion-header {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.checkout-accordion-header:focus-visible {
+  outline: 2px solid #c5a45e;
+  outline-offset: -3px;
+}
+
+.checkout-accordion-content {
+  will-change: grid-template-rows, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .checkout-accordion,
+  .checkout-accordion *,
+  .checkout-accordion-content {
+    transition-duration: 0.01ms !important;
+  }
+}
