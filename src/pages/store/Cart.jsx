@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   FaShoppingBag,
@@ -20,7 +21,74 @@ function Cart() {
   const { cartItems, cartCount, cartTotal, removeFromCart, updateQuantity } =
     useCart();
 
+  const [shippingSettings, setShippingSettings] = useState(null);
+  const [shippingLoading, setShippingLoading] = useState(true);
+  const [shippingError, setShippingError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadShippingSettings() {
+      try {
+        setShippingLoading(true);
+        setShippingError(false);
+
+        const response = await fetch("/api/shipping-options", {
+          method: "GET",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("تعذر تحميل إعدادات الشحن");
+        }
+
+        const data = await response.json();
+
+        if (!data.success || !data.shipping) {
+          throw new Error("بيانات الشحن غير متاحة");
+        }
+
+        setShippingSettings(data.shipping);
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.error("Cart shipping settings error:", error);
+          setShippingError(true);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setShippingLoading(false);
+        }
+      }
+    }
+
+    loadShippingSettings();
+
+    return () => controller.abort();
+  }, []);
+
   const formatPrice = (price) => `${Number(price).toLocaleString("ar-SA")} ر.س`;
+
+  const freeShippingThreshold = Number(
+    shippingSettings?.freeShippingThreshold || 0,
+  );
+
+  const officialShippingFee =
+    shippingSettings?.officialShippingFee !== null &&
+    shippingSettings?.officialShippingFee !== undefined
+      ? Number(shippingSettings.officialShippingFee)
+      : null;
+
+  const hasFreeShipping =
+    freeShippingThreshold > 0 && cartTotal >= freeShippingThreshold;
+
+  const shippingCost = hasFreeShipping
+    ? 0
+    : officialShippingFee !== null && Number.isFinite(officialShippingFee)
+      ? officialShippingFee
+      : null;
+
+  const totalWithShipping =
+    shippingCost !== null ? cartTotal + shippingCost : null;
 
   const primaryButtonStyle = {
     backgroundColor: "#10251C",
@@ -293,12 +361,58 @@ function Cart() {
                   </span>
                 </div>
 
+                {/* Shipping */}
                 <div className="mt-4 flex justify-between gap-3 text-xs sm:mt-6 sm:text-sm">
-                  <span className="text-[#626B62]">الشحن</span>
-                  <span className="text-[10px] font-semibold text-[#A98A49] sm:text-xs">
-                    يُحدد لاحقًا
-                  </span>
+                  <span className="text-[#626B62]">الشحن الرسمي</span>
+
+                  {shippingLoading ? (
+                    <span className="text-[10px] font-semibold text-[#A98A49] sm:text-xs">
+                      جارٍ التحميل...
+                    </span>
+                  ) : hasFreeShipping ? (
+                    <span className="text-[10px] font-bold text-green-700 sm:text-xs">
+                      مجاني
+                    </span>
+                  ) : shippingCost !== null ? (
+                    <span className="text-[10px] font-bold text-[#10251C] sm:text-xs">
+                      {formatPrice(shippingCost)}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-semibold text-[#A98A49] sm:text-xs">
+                      يُحدد لاحقًا
+                    </span>
+                  )}
                 </div>
+
+                {/* Free Shipping Message */}
+                {!shippingLoading &&
+                  !shippingError &&
+                  freeShippingThreshold > 0 &&
+                  !hasFreeShipping && (
+                    <div className="mt-4 rounded-lg border border-[#E5DED1] bg-[#FBF9F5] px-3 py-3">
+                      <p className="text-[10px] leading-6 text-[#526054] sm:text-xs">
+                        أضف منتجات بقيمة{" "}
+                        <strong className="text-[#10251C]">
+                          {formatPrice(freeShippingThreshold - cartTotal)}
+                        </strong>{" "}
+                        إضافية لتحصل على شحن مجاني.
+                      </p>
+                    </div>
+                  )}
+
+                {hasFreeShipping && (
+                  <div className="mt-4 rounded-lg border border-green-200 bg-green-50 px-3 py-3">
+                    <p className="text-[10px] font-semibold leading-6 text-green-800 sm:text-xs">
+                      تهانينا! حصلت على الشحن المجاني لجميع خيارات التوصيل.
+                    </p>
+                  </div>
+                )}
+
+                {shippingError && (
+                  <p className="mt-3 text-[10px] leading-5 text-[#A17A70]">
+                    تعذر تحميل سعر الشحن. سيتم تحديده في صفحة إتمام الطلب.
+                  </p>
+                )}
 
                 <div className="my-5 border-t border-dashed border-[#DCCFBC] sm:my-7" />
 
@@ -309,10 +423,15 @@ function Cart() {
 
                   <div className="text-left">
                     <span className="block text-xl font-bold text-[#A98A49] sm:text-2xl">
-                      {formatPrice(cartTotal)}
+                      {totalWithShipping !== null
+                        ? formatPrice(totalWithShipping)
+                        : formatPrice(cartTotal)}
                     </span>
+
                     <span className="text-[9px] text-[#777D73] sm:text-[10px]">
-                      قبل إضافة الشحن
+                      {totalWithShipping !== null
+                        ? "شامل رسوم الشحن"
+                        : "قبل إضافة الشحن"}
                     </span>
                   </div>
                 </div>
