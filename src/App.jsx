@@ -25,6 +25,8 @@ import AdminCategories from "./pages/admin/Categories";
 import AdminOrders from "./pages/admin/Orders";
 import AdminOrderDetails from "./pages/admin/OrderDetails";
 import AdminCustomers from "./pages/admin/Customers";
+import AdminShipping from "./pages/admin/Shipping";
+
 import AdminLogin from "./pages/auth/AdminLogin";
 
 function App() {
@@ -66,6 +68,7 @@ function App() {
           <Route path="orders" element={<AdminOrders />} />
           <Route path="orders/:id" element={<AdminOrderDetails />} />
           <Route path="customers" element={<AdminCustomers />} />
+          <Route path="shipping" element={<AdminShipping />} />
         </Route>
 
         {/* صفحة غير موجودة */}
