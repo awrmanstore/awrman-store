@@ -12,6 +12,7 @@ import {
   FaCheck,
   FaLock,
   FaBoxOpen,
+  FaChevronDown,
 } from "react-icons/fa";
 
 import StoreHeader from "../../components/storefront/StoreHeader";
@@ -81,6 +82,43 @@ function getSavedCustomer() {
   } catch {
     return emptyForm;
   }
+}
+
+function AccordionSection({
+  icon,
+  title,
+  description,
+  defaultOpen = false,
+  children,
+}) {
+  return (
+    <details
+      open={defaultOpen}
+      className="group overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 transition hover:bg-[#FBF9F5] sm:px-7 sm:py-5 [&::-webkit-details-marker]:hidden">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
+          {icon}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
+            {title}
+          </h2>
+
+          <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
+            {description}
+          </p>
+        </div>
+
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] transition group-open:rotate-180">
+          <FaChevronDown size={12} />
+        </div>
+      </summary>
+
+      <div className="border-t border-[#EDE5D8]">{children}</div>
+    </details>
+  );
 }
 
 function Checkout() {
@@ -224,9 +262,7 @@ function Checkout() {
     if (error) setError("");
   }
 
-  function handleCompanyChange(event) {
-    const companyId = event.target.value;
-
+  function handleCompanyChange(companyId) {
     const company = shippingCompanies.find((item) => item.id === companyId);
 
     setSelectedCompanyId(companyId);
@@ -235,8 +271,8 @@ function Checkout() {
     if (error) setError("");
   }
 
-  function handleOptionChange(event) {
-    setSelectedOptionId(event.target.value);
+  function handleOptionChange(optionId) {
+    setSelectedOptionId(optionId);
 
     if (error) setError("");
   }
@@ -464,23 +500,12 @@ function Checkout() {
           >
             <div className="space-y-4 sm:space-y-6">
               {/* Customer Information */}
-              <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-[#EDE5D8] px-4 py-4 sm:px-7 sm:py-5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
-                    <FaUser size={15} />
-                  </div>
-
-                  <div>
-                    <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
-                      معلومات العميل
-                    </h2>
-
-                    <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
-                      أدخل معلومات التواصل الخاصة بك
-                    </p>
-                  </div>
-                </div>
-
+              <AccordionSection
+                icon={<FaUser size={15} />}
+                title="معلومات العميل"
+                description="أدخل معلومات التواصل الخاصة بك"
+                defaultOpen
+              >
                 <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-7">
                   <div className="sm:col-span-2">
                     <label htmlFor="customer-name" className={labelClass}>
@@ -544,26 +569,14 @@ function Checkout() {
                     </p>
                   </div>
                 </div>
-              </section>
+              </AccordionSection>
 
               {/* Delivery Address */}
-              <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-[#EDE5D8] px-4 py-4 sm:px-7 sm:py-5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
-                    <FaMapMarkerAlt size={15} />
-                  </div>
-
-                  <div>
-                    <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
-                      عنوان التوصيل
-                    </h2>
-
-                    <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
-                      أين ترغب في استلام طلبك؟
-                    </p>
-                  </div>
-                </div>
-
+              <AccordionSection
+                icon={<FaMapMarkerAlt size={15} />}
+                title="عنوان التوصيل"
+                description="أين ترغب في استلام طلبك؟"
+              >
                 <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-7">
                   <div>
                     <label htmlFor="delivery-country" className={labelClass}>
@@ -656,26 +669,14 @@ function Checkout() {
                     />
                   </div>
                 </div>
-              </section>
+              </AccordionSection>
 
               {/* Shipping Company and Options */}
-              <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-[#EDE5D8] px-4 py-4 sm:px-7 sm:py-5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
-                    <FaTruck size={15} />
-                  </div>
-
-                  <div>
-                    <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
-                      شركة الشحن والتوصيل
-                    </h2>
-
-                    <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
-                      اختر الشركة وطريقة التوصيل المناسبة
-                    </p>
-                  </div>
-                </div>
-
+              <AccordionSection
+                icon={<FaTruck size={15} />}
+                title="شركة الشحن والتوصيل"
+                description="اختر الشركة وطريقة التوصيل المناسبة"
+              >
                 <div className="space-y-5 p-4 sm:p-7">
                   {shippingLoading ? (
                     <div className="rounded-xl bg-[#FBF9F5] px-4 py-6 text-center text-xs text-[#777D73]">
@@ -693,115 +694,168 @@ function Checkout() {
                   ) : (
                     <>
                       <div>
-                        <label
-                          htmlFor="shipping-company"
-                          className={labelClass}
-                        >
-                          شركة الشحن
-                        </label>
+                        <p className={labelClass}>اختر شركة الشحن</p>
 
-                        <select
-                          id="shipping-company"
-                          value={selectedCompanyId}
-                          onChange={handleCompanyChange}
-                          className={inputClass}
-                        >
-                          {shippingCompanies.map((company) => (
-                            <option key={company.id} value={company.id}>
-                              {company.name}
-                              {company.isDefault ? " (الافتراضية)" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {selectedCompany?.logo && (
-                        <div className="flex items-center gap-3 rounded-xl border border-[#EDE5D8] bg-[#FBF9F5] p-3">
-                          <div className="flex h-14 w-20 items-center justify-center overflow-hidden rounded-lg bg-white p-2">
-                            <img
-                              src={selectedCompany.logo}
-                              alt={selectedCompany.name}
-                              className="max-h-full max-w-full object-contain"
-                            />
-                          </div>
-
-                          <div>
-                            <p className="text-xs font-bold text-[#10251C]">
-                              {selectedCompany.name}
-                            </p>
-                            <p className="mt-1 text-[10px] text-[#777D73]">
-                              شركة الشحن المختارة
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      <div>
-                        <label htmlFor="shipping-option" className={labelClass}>
-                          طريقة التوصيل
-                        </label>
-
-                        <div className="space-y-3">
-                          {selectedCompany?.options?.map((option) => {
-                            const isSelected = selectedOptionId === option.id;
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                          {shippingCompanies.map((company) => {
+                            const isSelected = selectedCompanyId === company.id;
 
                             return (
-                              <label
-                                key={option.id}
-                                className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${
+                              <button
+                                key={company.id}
+                                type="button"
+                                onClick={() => handleCompanyChange(company.id)}
+                                aria-pressed={isSelected}
+                                className={`relative flex min-h-32 flex-col items-center justify-center gap-3 rounded-2xl border-2 p-3 text-center transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                                   isSelected
-                                    ? "border-[#C5A45E] bg-[#FBF9F5]"
-                                    : "border-[#E5DED1] bg-white hover:border-[#C5A45E]/60"
+                                    ? "border-[#10251C] bg-[#F5F0E7] shadow-sm"
+                                    : "border-[#E5DED1] bg-white hover:border-[#C5A45E]"
                                 }`}
                               >
-                                <input
-                                  type="radio"
-                                  name="shippingOption"
-                                  value={option.id}
-                                  checked={isSelected}
-                                  onChange={handleOptionChange}
-                                  className="h-4 w-4 accent-[#10251C]"
-                                />
+                                {isSelected && (
+                                  <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#10251C] text-[#D7BC82]">
+                                    <FaCheck size={10} />
+                                  </span>
+                                )}
 
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-bold text-[#10251C] sm:text-sm">
-                                    {option.name}
-                                  </p>
-
-                                  {option.estimatedDelivery && (
-                                    <p className="mt-1 text-[10px] text-[#777D73]">
-                                      مدة التوصيل: {option.estimatedDelivery}
-                                    </p>
-                                  )}
-
-                                  {option.description && (
-                                    <p className="mt-1 text-[10px] leading-5 text-[#777D73]">
-                                      {option.description}
-                                    </p>
+                                <div
+                                  className={`flex h-14 w-16 items-center justify-center overflow-hidden rounded-xl p-2 ${
+                                    isSelected ? "bg-white" : "bg-[#FBF9F5]"
+                                  }`}
+                                >
+                                  {company.logo ? (
+                                    <img
+                                      src={company.logo}
+                                      alt={company.name}
+                                      className="max-h-full max-w-full object-contain"
+                                    />
+                                  ) : (
+                                    <FaTruck
+                                      size={27}
+                                      className={
+                                        isSelected
+                                          ? "text-[#10251C]"
+                                          : "text-[#A98A49]"
+                                      }
+                                    />
                                   )}
                                 </div>
 
-                                <div className="shrink-0 text-left">
-                                  {hasFreeShipping ? (
-                                    <>
-                                      <span className="block text-xs font-bold text-green-700">
-                                        مجاني
-                                      </span>
-                                      <span className="text-[10px] text-[#99968D] line-through">
-                                        {formatPrice(option.fee)}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <span className="text-xs font-bold text-[#A98A49]">
-                                      {formatPrice(option.fee)}
+                                <div className="w-full">
+                                  <p
+                                    className={`text-xs font-bold leading-5 ${
+                                      isSelected
+                                        ? "text-[#10251C]"
+                                        : "text-[#263329]"
+                                    }`}
+                                  >
+                                    {company.name}
+                                  </p>
+
+                                  {company.isDefault && (
+                                    <span className="mt-1 inline-block rounded-full bg-[#EDE5D8] px-2 py-1 text-[9px] font-semibold text-[#8C713D]">
+                                      الشركة الافتراضية
                                     </span>
                                   )}
                                 </div>
-                              </label>
+                              </button>
                             );
                           })}
                         </div>
                       </div>
+
+                      {selectedCompany && (
+                        <div className="rounded-xl border border-[#EDE5D8] bg-[#FBF9F5] p-3 sm:p-4">
+                          <div className="mb-4 flex items-center gap-3">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#A98A49]">
+                              <FaTruck size={16} />
+                            </div>
+
+                            <div>
+                              <p className="text-xs font-bold text-[#10251C]">
+                                {selectedCompany.name}
+                              </p>
+
+                              <p className="mt-1 text-[10px] text-[#777D73]">
+                                اختر طريقة التوصيل المناسبة
+                              </p>
+                            </div>
+                          </div>
+
+                          <div>
+                            <p className={labelClass}>خيارات التوصيل</p>
+
+                            <div className="space-y-3">
+                              {selectedCompany.options.map((option) => {
+                                const isSelected =
+                                  selectedOptionId === option.id;
+
+                                return (
+                                  <button
+                                    key={option.id}
+                                    type="button"
+                                    onClick={() =>
+                                      handleOptionChange(option.id)
+                                    }
+                                    aria-pressed={isSelected}
+                                    className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-right transition sm:p-4 ${
+                                      isSelected
+                                        ? "border-[#10251C] bg-white shadow-sm"
+                                        : "border-[#E5DED1] bg-white hover:border-[#C5A45E]"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                                        isSelected
+                                          ? "border-[#10251C] bg-[#10251C] text-[#D7BC82]"
+                                          : "border-[#D8CBB7] bg-white text-transparent"
+                                      }`}
+                                    >
+                                      <FaCheck size={10} />
+                                    </span>
+
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-xs font-bold text-[#10251C] sm:text-sm">
+                                        {option.name}
+                                      </p>
+
+                                      {option.estimatedDelivery && (
+                                        <p className="mt-1 text-[10px] text-[#777D73]">
+                                          مدة التوصيل:{" "}
+                                          {option.estimatedDelivery}
+                                        </p>
+                                      )}
+
+                                      {option.description && (
+                                        <p className="mt-1 text-[10px] leading-5 text-[#777D73]">
+                                          {option.description}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div className="shrink-0 text-left">
+                                      {hasFreeShipping ? (
+                                        <>
+                                          <span className="block text-xs font-bold text-green-700">
+                                            مجاني
+                                          </span>
+                                          <span className="text-[10px] text-[#99968D] line-through">
+                                            {formatPrice(option.fee)}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <span className="text-xs font-bold text-[#A98A49]">
+                                          {formatPrice(option.fee)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {hasFreeShipping && (
                         <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3">
@@ -828,26 +882,14 @@ function Checkout() {
                     </>
                   )}
                 </div>
-              </section>
+              </AccordionSection>
 
               {/* Payment Method */}
-              <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-[#EDE5D8] px-4 py-4 sm:px-7 sm:py-5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
-                    <FaCreditCard size={15} />
-                  </div>
-
-                  <div>
-                    <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
-                      طريقة الدفع
-                    </h2>
-
-                    <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
-                      طريقة الدفع المتاحة حاليًا
-                    </p>
-                  </div>
-                </div>
-
+              <AccordionSection
+                icon={<FaCreditCard size={15} />}
+                title="طريقة الدفع"
+                description="طريقة الدفع المتاحة حاليًا"
+              >
                 <div className="p-4 sm:p-7">
                   <div className="flex items-center gap-3 rounded-xl border border-[#C5A45E] bg-[#FBF9F5] p-3.5 sm:gap-4 sm:p-5">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#A98A49] sm:h-12 sm:w-12">
@@ -867,7 +909,7 @@ function Checkout() {
                     <FaCheck className="text-sm text-[#A98A49]" />
                   </div>
                 </div>
-              </section>
+              </AccordionSection>
 
               {error && (
                 <div
