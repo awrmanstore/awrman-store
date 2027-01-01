@@ -73,6 +73,17 @@ function normalizeShipping(data) {
     return null;
   }
 
+  // حد الشحن المجاني
+  const freeShippingThreshold = Number(data.freeShippingThreshold ?? 0);
+
+  if (
+    !Number.isFinite(freeShippingThreshold) ||
+    freeShippingThreshold < 0 ||
+    freeShippingThreshold > 10000000
+  ) {
+    return null;
+  }
+
   const usedCompanyIds = new Set();
   let defaultCompanyCount = 0;
 
@@ -168,6 +179,7 @@ function normalizeShipping(data) {
 
   return {
     companies,
+    freeShippingThreshold,
   };
 }
 
@@ -204,16 +216,20 @@ export default async function handler(req, res) {
           success: true,
           shipping: {
             companies: [],
+            freeShippingThreshold: 0,
           },
         });
       }
 
       const settings = snapshot.data() || {};
+      const shipping = settings.shipping || {};
 
       return res.status(200).json({
         success: true,
-        shipping: settings.shipping || {
-          companies: [],
+        shipping: {
+          ...shipping,
+          companies: shipping.companies || [],
+          freeShippingThreshold: Number(shipping.freeShippingThreshold ?? 0),
         },
       });
     }
@@ -225,7 +241,7 @@ export default async function handler(req, res) {
       return sendError(
         res,
         400,
-        "بيانات الشحن غير صالحة، تحقق من الشركات وخياراتها",
+        "بيانات الشحن غير صالحة، تحقق من الشركات وخياراتها وحد الشحن المجاني",
       );
     }
 
@@ -251,9 +267,9 @@ export default async function handler(req, res) {
       error.code === "auth/invalid-id-token" ||
       error.code === "auth/id-token-expired"
     ) {
-      return sendError(res, 401, "انتهت جلسة الدخول، يرجى تسجيل الدخول مجددًا");
+      return sendError(401, "انتهت جلسة الدخول، يرجى تسجيل الدخول مجددًا");
     }
 
-    return sendError(res, 500, "تعذر تنفيذ العملية، حاول مرة أخرى");
+    return sendError(500, "تعذر تنفيذ العملية، حاول مرة أخرى");
   }
 }

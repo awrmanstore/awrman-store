@@ -52,6 +52,8 @@ function formatFee(value) {
 
 export default function Shipping() {
   const [companies, setCompanies] = useState([]);
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState("0");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -95,6 +97,9 @@ export default function Shipping() {
 
         if (isMounted) {
           setCompanies(data.shipping?.companies || []);
+          setFreeShippingThreshold(
+            String(data.shipping?.freeShippingThreshold ?? 0),
+          );
         }
       } catch (err) {
         if (isMounted) {
@@ -128,6 +133,19 @@ export default function Shipping() {
       setSuccess("");
     }, 4000);
   }
+
+  // الشركة الافتراضية وأول خيار توصيل مفعّل فيها
+  const defaultCompany = companies.find(
+    (company) => company.isDefault && company.active,
+  );
+
+  const officialShippingOption = defaultCompany?.options?.find(
+    (option) => option.active !== false,
+  );
+
+  const officialShippingFee = officialShippingOption
+    ? Number(officialShippingOption.fee || 0)
+    : null;
 
   function openNewCompany() {
     setEditingId(null);
@@ -412,6 +430,17 @@ export default function Shipping() {
       setError("");
       setSuccess("");
 
+      const threshold = Number(freeShippingThreshold);
+
+      if (
+        freeShippingThreshold === "" ||
+        !Number.isFinite(threshold) ||
+        threshold < 0 ||
+        threshold > 10000000
+      ) {
+        throw new Error("يرجى إدخال حد شحن مجاني صحيح.");
+      }
+
       const activeCompanies = companies.filter((company) => company.active);
 
       if (companies.length > 0 && activeCompanies.length === 0) {
@@ -457,6 +486,7 @@ export default function Shipping() {
         body: JSON.stringify({
           shipping: {
             companies,
+            freeShippingThreshold: threshold,
           },
         }),
       });
@@ -468,6 +498,10 @@ export default function Shipping() {
       }
 
       setCompanies(data.shipping?.companies || companies);
+      setFreeShippingThreshold(
+        String(data.shipping?.freeShippingThreshold ?? threshold),
+      );
+
       showMessage(data.message || "تم حفظ إعدادات الشحن بنجاح.");
     } catch (err) {
       showMessage(err.message || "حدث خطأ أثناء حفظ إعدادات الشحن.", "error");
@@ -544,6 +578,82 @@ export default function Shipping() {
           {success}
         </div>
       )}
+
+      {/* إعدادات السعر الرسمي والشحن المجاني */}
+      <div className="rounded-2xl border border-[#EDE5D8] bg-white p-5 shadow-sm">
+        <div className="mb-5">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[#10251C]">
+            <FaMoneyBillWave className="text-[#C5A45E]" />
+            إعدادات رسوم الشحن
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">
+            تحديد رسوم الشحن الافتراضية والحد الأدنى للحصول على شحن مجاني.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          {/* السعر الرسمي */}
+          <div className="rounded-xl border border-[#EDE5D8] bg-[#F9F7F2] p-4">
+            <label className="mb-2 block text-sm font-bold text-[#10251C]">
+              السعر الرسمي للشحن
+            </label>
+
+            <div className="flex min-h-12 items-center justify-between rounded-lg border border-[#E5DED2] bg-white px-4 py-3">
+              <span className="text-xl font-bold text-[#10251C]">
+                {officialShippingFee !== null
+                  ? formatFee(officialShippingFee)
+                  : "غير محدد"}
+              </span>
+
+              <FaTruck className="text-xl text-[#C5A45E]" />
+            </div>
+
+            <p className="mt-2 text-xs leading-6 text-gray-500">
+              يُحدد تلقائيًا من أول خيار توصيل مفعّل في الشركة الافتراضية.
+              لتغيير السعر، عدّل رسوم ذلك الخيار من بطاقة الشركة.
+            </p>
+
+            {defaultCompany && officialShippingOption && (
+              <p className="mt-2 text-xs font-bold text-[#947333]">
+                {defaultCompany.name} - {officialShippingOption.name}
+              </p>
+            )}
+          </div>
+
+          {/* حد الشحن المجاني */}
+          <div className="rounded-xl border border-[#EDE5D8] bg-[#F9F7F2] p-4">
+            <label
+              htmlFor="freeShippingThreshold"
+              className="mb-2 block text-sm font-bold text-[#10251C]"
+            >
+              حد الشحن المجاني (ريال)
+            </label>
+
+            <input
+              id="freeShippingThreshold"
+              type="number"
+              min="0"
+              max="10000000"
+              step="0.01"
+              value={freeShippingThreshold}
+              onChange={(event) => setFreeShippingThreshold(event.target.value)}
+              placeholder="مثال: 300"
+              className="w-full rounded-lg border border-[#E5DED2] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#C5A45E]"
+            />
+
+            <p className="mt-2 text-xs leading-6 text-gray-500">
+              عندما يصل مجموع المنتجات إلى هذا المبلغ أو يتجاوزه، يصبح الشحن
+              مجانيًا لجميع شركات الشحن وخيارات التوصيل.
+            </p>
+
+            <p className="mt-2 text-xs font-bold text-[#947333]">
+              {Number(freeShippingThreshold) > 0
+                ? `الشحن مجاني للطلبات التي تبلغ ${formatFee(freeShippingThreshold)} أو أكثر.`
+                : "الشحن المجاني غير مفعّل حاليًا."}
+            </p>
+          </div>
+        </div>
+      </div>
 
       {/* إحصائيات */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
