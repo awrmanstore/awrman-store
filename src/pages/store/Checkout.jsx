@@ -92,6 +92,13 @@ function Checkout() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [shippingSettings, setShippingSettings] = useState(null);
+  const [shippingLoading, setShippingLoading] = useState(true);
+  const [shippingError, setShippingError] = useState(false);
+
+  const [selectedCompanyId, setSelectedCompanyId] = useState("");
+  const [selectedOptionId, setSelectedOptionId] = useState("");
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(formData));
@@ -99,6 +106,73 @@ function Checkout() {
       console.error("تعذر حفظ بيانات العميل:", storageError);
     }
   }, [formData]);
+
+  // تحميل شركات الشحن وخيارات التوصيل
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadShippingSettings() {
+      try {
+        setShippingLoading(true);
+        setShippingError(false);
+
+        const response = await fetch("/api/shipping-options", {
+          method: "GET",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("تعذر تحميل خيارات الشحن");
+        }
+
+        const result = await response.json();
+
+        if (!result.success || !result.shipping) {
+          throw new Error("بيانات الشحن غير متاحة");
+        }
+
+        const shipping = result.shipping;
+
+        const companies = Array.isArray(shipping.companies)
+          ? shipping.companies.filter(
+              (company) =>
+                company.id &&
+                Array.isArray(company.options) &&
+                company.options.length > 0,
+            )
+          : [];
+
+        const normalizedShipping = {
+          ...shipping,
+          companies,
+          freeShippingThreshold: Number(shipping.freeShippingThreshold || 0),
+        };
+
+        setShippingSettings(normalizedShipping);
+
+        const defaultCompany =
+          companies.find((company) => company.isDefault) || companies[0];
+
+        if (defaultCompany) {
+          setSelectedCompanyId(defaultCompany.id);
+          setSelectedOptionId(defaultCompany.options[0].id);
+        }
+      } catch (loadError) {
+        if (loadError.name !== "AbortError") {
+          console.error("Checkout shipping error:", loadError);
+          setShippingError(true);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setShippingLoading(false);
+        }
+      }
+    }
+
+    loadShippingSettings();
+
+    return () => controller.abort();
+  }, []);
 
   const formatPrice = (price) =>
     `${Number(price || 0).toLocaleString("ar-SA")} ر.س`;
@@ -108,6 +182,37 @@ function Checkout() {
     color: "#FFFFFF",
   };
 
+  const shippingCompanies = shippingSettings?.companies || [];
+
+  const selectedCompany =
+    shippingCompanies.find((company) => company.id === selectedCompanyId) ||
+    null;
+
+  const selectedOption =
+    selectedCompany?.options?.find(
+      (option) => option.id === selectedOptionId,
+    ) || null;
+
+  const freeShippingThreshold = Number(
+    shippingSettings?.freeShippingThreshold || 0,
+  );
+
+  const hasFreeShipping =
+    freeShippingThreshold > 0 && cartTotal >= freeShippingThreshold;
+
+  const selectedShippingFee = selectedOption
+    ? Number(selectedOption.fee)
+    : null;
+
+  const shippingCost = hasFreeShipping
+    ? 0
+    : selectedShippingFee !== null && Number.isFinite(selectedShippingFee)
+      ? selectedShippingFee
+      : null;
+
+  const totalWithShipping =
+    shippingCost !== null ? cartTotal + shippingCost : null;
+
   function handleChange(event) {
     const { name, value } = event.target;
 
@@ -115,6 +220,23 @@ function Checkout() {
       ...current,
       [name]: value,
     }));
+
+    if (error) setError("");
+  }
+
+  function handleCompanyChange(event) {
+    const companyId = event.target.value;
+
+    const company = shippingCompanies.find((item) => item.id === companyId);
+
+    setSelectedCompanyId(companyId);
+    setSelectedOptionId(company?.options?.[0]?.id || "");
+
+    if (error) setError("");
+  }
+
+  function handleOptionChange(event) {
+    setSelectedOptionId(event.target.value);
 
     if (error) setError("");
   }
@@ -164,6 +286,21 @@ function Checkout() {
       return;
     }
 
+    if (shippingLoading) {
+      setError("يرجى الانتظار حتى يتم تحميل خيارات الشحن.");
+      return;
+    }
+
+    if (shippingError) {
+      setError("تعذر تحميل خيارات الشحن. يرجى تحديث الصفحة والمحاولة مجددًا.");
+      return;
+    }
+
+    if (!selectedCompany || !selectedOption) {
+      setError("يرجى اختيار شركة الشحن وخيار التوصيل.");
+      return;
+    }
+
     const selectedCountry = countries.find(
       (country) => country.code === formData.country,
     );
@@ -182,6 +319,11 @@ function Checkout() {
         id: item.id,
         quantity: item.quantity,
       })),
+
+      shipping: {
+        companyId: selectedCompany.id,
+        optionId: selectedOption.id,
+      },
     };
 
     setIsSubmitting(true);
@@ -204,7 +346,6 @@ function Checkout() {
         );
       }
 
-      // لا نفرغ السلة إلا بعد تأكيد حفظ الطلب في Firestore.
       clearCart();
 
       navigate("/order-confirmation", {
@@ -517,6 +658,178 @@ function Checkout() {
                 </div>
               </section>
 
+              {/* Shipping Company and Options */}
+              <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm">
+                <div className="flex items-center gap-3 border-b border-[#EDE5D8] px-4 py-4 sm:px-7 sm:py-5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F0E7] text-[#A98A49] sm:h-11 sm:w-11">
+                    <FaTruck size={15} />
+                  </div>
+
+                  <div>
+                    <h2 className="font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
+                      شركة الشحن والتوصيل
+                    </h2>
+
+                    <p className="mt-0.5 text-[10px] text-[#777D73] sm:text-xs">
+                      اختر الشركة وطريقة التوصيل المناسبة
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-5 p-4 sm:p-7">
+                  {shippingLoading ? (
+                    <div className="rounded-xl bg-[#FBF9F5] px-4 py-6 text-center text-xs text-[#777D73]">
+                      جارٍ تحميل شركات الشحن...
+                    </div>
+                  ) : shippingError ? (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-xs leading-6 text-red-700">
+                      تعذر تحميل شركات الشحن. يرجى تحديث الصفحة والمحاولة
+                      مجددًا.
+                    </div>
+                  ) : shippingCompanies.length === 0 ? (
+                    <div className="rounded-xl border border-[#E5DED1] bg-[#FBF9F5] px-4 py-4 text-xs leading-6 text-[#777D73]">
+                      لا توجد خيارات شحن متاحة حاليًا. يرجى التواصل مع المتجر.
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="shipping-company"
+                          className={labelClass}
+                        >
+                          شركة الشحن
+                        </label>
+
+                        <select
+                          id="shipping-company"
+                          value={selectedCompanyId}
+                          onChange={handleCompanyChange}
+                          className={inputClass}
+                        >
+                          {shippingCompanies.map((company) => (
+                            <option key={company.id} value={company.id}>
+                              {company.name}
+                              {company.isDefault ? " (الافتراضية)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {selectedCompany?.logo && (
+                        <div className="flex items-center gap-3 rounded-xl border border-[#EDE5D8] bg-[#FBF9F5] p-3">
+                          <div className="flex h-14 w-20 items-center justify-center overflow-hidden rounded-lg bg-white p-2">
+                            <img
+                              src={selectedCompany.logo}
+                              alt={selectedCompany.name}
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          </div>
+
+                          <div>
+                            <p className="text-xs font-bold text-[#10251C]">
+                              {selectedCompany.name}
+                            </p>
+                            <p className="mt-1 text-[10px] text-[#777D73]">
+                              شركة الشحن المختارة
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <label htmlFor="shipping-option" className={labelClass}>
+                          طريقة التوصيل
+                        </label>
+
+                        <div className="space-y-3">
+                          {selectedCompany?.options?.map((option) => {
+                            const isSelected = selectedOptionId === option.id;
+
+                            return (
+                              <label
+                                key={option.id}
+                                className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${
+                                  isSelected
+                                    ? "border-[#C5A45E] bg-[#FBF9F5]"
+                                    : "border-[#E5DED1] bg-white hover:border-[#C5A45E]/60"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="shippingOption"
+                                  value={option.id}
+                                  checked={isSelected}
+                                  onChange={handleOptionChange}
+                                  className="h-4 w-4 accent-[#10251C]"
+                                />
+
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-bold text-[#10251C] sm:text-sm">
+                                    {option.name}
+                                  </p>
+
+                                  {option.estimatedDelivery && (
+                                    <p className="mt-1 text-[10px] text-[#777D73]">
+                                      مدة التوصيل: {option.estimatedDelivery}
+                                    </p>
+                                  )}
+
+                                  {option.description && (
+                                    <p className="mt-1 text-[10px] leading-5 text-[#777D73]">
+                                      {option.description}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="shrink-0 text-left">
+                                  {hasFreeShipping ? (
+                                    <>
+                                      <span className="block text-xs font-bold text-green-700">
+                                        مجاني
+                                      </span>
+                                      <span className="text-[10px] text-[#99968D] line-through">
+                                        {formatPrice(option.fee)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-xs font-bold text-[#A98A49]">
+                                      {formatPrice(option.fee)}
+                                    </span>
+                                  )}
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {hasFreeShipping && (
+                        <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3">
+                          <p className="text-xs font-semibold leading-6 text-green-800">
+                            تهانينا! حصل طلبك على الشحن المجاني، ويشمل جميع
+                            شركات الشحن وخيارات التوصيل.
+                          </p>
+                        </div>
+                      )}
+
+                      {!hasFreeShipping && freeShippingThreshold > 0 && (
+                        <div className="rounded-xl border border-[#E5DED1] bg-[#FBF9F5] px-4 py-3">
+                          <p className="text-[10px] leading-6 text-[#526054] sm:text-xs">
+                            أضف منتجات بقيمة{" "}
+                            <strong className="text-[#10251C]">
+                              {formatPrice(
+                                Math.max(0, freeShippingThreshold - cartTotal),
+                              )}
+                            </strong>{" "}
+                            إضافية لتحصل على شحن مجاني لجميع الخيارات.
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </section>
+
               {/* Payment Method */}
               <section className="overflow-hidden rounded-2xl border border-[#E5DED1] bg-white shadow-sm">
                 <div className="flex items-center gap-3 border-b border-[#EDE5D8] px-4 py-4 sm:px-7 sm:py-5">
@@ -674,10 +987,32 @@ function Checkout() {
                   </div>
 
                   <div className="flex justify-between gap-3">
+                    <span className="text-[#626B62]">شركة الشحن</span>
+
+                    <span className="max-w-[60%] text-left text-[10px] font-semibold text-[#10251C] sm:text-xs">
+                      {selectedCompany?.name || "لم يتم الاختيار"}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#626B62]">طريقة التوصيل</span>
+
+                    <span className="max-w-[60%] text-left text-[10px] font-semibold text-[#10251C] sm:text-xs">
+                      {selectedOption?.name || "لم يتم الاختيار"}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between gap-3">
                     <span className="text-[#626B62]">رسوم التوصيل</span>
 
-                    <span className="text-[10px] font-semibold text-[#A98A49] sm:text-xs">
-                      تحدد لاحقًا
+                    <span className="text-[10px] font-bold text-[#A98A49] sm:text-xs">
+                      {shippingLoading
+                        ? "جارٍ التحميل..."
+                        : shippingCost !== null
+                          ? hasFreeShipping
+                            ? "مجاني"
+                            : formatPrice(shippingCost)
+                          : "غير متاح"}
                     </span>
                   </div>
                 </div>
@@ -691,26 +1026,34 @@ function Checkout() {
 
                   <div className="text-left">
                     <span className="block text-xl font-bold text-[#A98A49] sm:text-2xl">
-                      {formatPrice(cartTotal)}
+                      {totalWithShipping !== null
+                        ? formatPrice(totalWithShipping)
+                        : "—"}
                     </span>
 
                     <span className="text-[9px] text-[#777D73] sm:text-[10px]">
-                      قبل إضافة التوصيل
+                      {totalWithShipping !== null
+                        ? "شامل رسوم التوصيل"
+                        : "بانتظار اختيار الشحن"}
                     </span>
                   </div>
                 </div>
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting ||
+                    shippingLoading ||
+                    shippingError ||
+                    !selectedCompany ||
+                    !selectedOption
+                  }
                   style={primaryButtonStyle}
                   className="mt-6 flex min-h-12 w-full items-center justify-center gap-3 rounded-full px-4 py-3 text-xs font-bold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 sm:mt-7 sm:min-h-14 sm:text-sm"
                 >
                   {isSubmitting ? "جارٍ تسجيل الطلب..." : "تأكيد الطلب"}
 
-                  {!isSubmitting && (
-                    <FaArrowLeft className="text-[#D7BC82]" />
-                  )}
+                  {!isSubmitting && <FaArrowLeft className="text-[#D7BC82]" />}
                 </button>
 
                 <p className="mt-3 text-center text-[10px] leading-6 text-[#777D73]">
