@@ -710,9 +710,9 @@ export default function OrderDetails() {
                 onChange={(value) => updateCustomer("phone", value)}
               />
               <Field
-                label="الدولة"
-                value={customer.country}
-                onChange={(value) => updateCustomer("country", value)}
+                label="دولة التوصيل"
+                value={customer.countryName || ""}
+                onChange={(value) => updateCustomer("countryName", value)}
               />
               <Field
                 label="رمز الدولة"
@@ -755,7 +755,10 @@ export default function OrderDetails() {
                 label="رقم الهاتف"
                 value={`${customer.phoneCountryCode || ""} ${customer.phone || ""}`}
               />
-              <InfoItem label="الدولة" value={customer.country} />
+              <InfoItem
+                label="دولة التوصيل"
+                value={customer.countryName || customer.country}
+              />
               <InfoItem label="المدينة" value={customer.city} />
               <InfoItem label="الحي" value={customer.neighborhood} />
               <InfoItem
