@@ -1,6 +1,6 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 
 const ADMIN_UID = "HEgz9QSMiBYvdja5kC7IqvTZs043";
 
@@ -24,7 +24,6 @@ function getAdminApp() {
   }
 
   const serviceAccount = JSON.parse(serviceAccountText);
-
   serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, "\n");
 
   return initializeApp({
@@ -56,11 +55,19 @@ function formatDate(timestamp) {
 function serializeOrder(doc) {
   const order = doc.data();
 
+  const statusHistory = Array.isArray(order.statusHistory)
+    ? order.statusHistory.map((entry) => ({
+        ...entry,
+        changedAt: formatDate(entry.changedAt),
+      }))
+    : [];
+
   return {
     id: doc.id,
     ...order,
     createdAt: formatDate(order.createdAt),
     updatedAt: formatDate(order.updatedAt),
+    statusHistory,
   };
 }
 
@@ -239,12 +246,40 @@ export default async function handler(req, res) {
       const body = req.body || {};
       const updates = {};
 
+      // تحديث الحالة وحفظ سجل التغييرات
       if (body.status !== undefined) {
         if (!ALLOWED_STATUSES.includes(body.status)) {
           return sendError(res, 400, "حالة الطلب غير صالحة");
         }
 
-        updates.status = body.status;
+        const oldStatus = oldOrder.status || "pending";
+        const newStatus = body.status;
+
+        updates.status = newStatus;
+
+        // لا نضيف سجلًا إذا لم تتغير الحالة
+        if (oldStatus !== newStatus) {
+          const existingHistory = Array.isArray(oldOrder.statusHistory)
+            ? [...oldOrder.statusHistory]
+            : [];
+
+          // إضافة الحالة القديمة للطلبات التي لم يكن لها سجل سابق
+          if (existingHistory.length === 0 && oldOrder.status) {
+            existingHistory.push({
+              status: oldStatus,
+              changedAt: oldOrder.createdAt || Timestamp.now(),
+              initial: true,
+            });
+          }
+
+          existingHistory.push({
+            status: newStatus,
+            previousStatus: oldStatus,
+            changedAt: Timestamp.now(),
+          });
+
+          updates.statusHistory = existingHistory;
+        }
       }
 
       // تحديث المنتجات والمجموع الفرعي
@@ -346,6 +381,7 @@ export default async function handler(req, res) {
         order: serializeOrder(updatedSnapshot),
       });
     }
+
     // حذف طلب موجود
     if (req.method === "DELETE") {
       const orderId = String(req.query.id || "").trim();
@@ -369,6 +405,7 @@ export default async function handler(req, res) {
         orderId,
       });
     }
+
     return sendError(res, 405, "طريقة الطلب غير مسموحة");
   } catch (error) {
     console.error("Admin orders error:", error);

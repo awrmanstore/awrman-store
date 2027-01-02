@@ -245,6 +245,7 @@ export default function OrderDetails() {
     () => (isEditing ? editForm?.items || [] : order?.items || []),
     [isEditing, editForm?.items, order?.items],
   );
+
   const subtotal = useMemo(
     () =>
       items.reduce(
@@ -430,7 +431,7 @@ export default function OrderDetails() {
   };
 
   const updateStatus = async (status) => {
-    if (!order) return;
+    if (!order || status === order.status) return;
 
     setSaving(true);
     setError("");
@@ -459,9 +460,15 @@ export default function OrderDetails() {
         throw new Error(data.message || "تعذر تحديث حالة الطلب.");
       }
 
-      setOrder((current) => ({ ...current, status }));
+      // استلام الطلب المحدث بما فيه سجل الحالات الجديد
+      if (data.order) {
+        setOrder(data.order);
+      } else {
+        await loadOrder();
+      }
+
       setEditForm((current) => (current ? { ...current, status } : current));
-      setSuccess("تم تحديث حالة الطلب.");
+      setSuccess("تم تحديث حالة الطلب وإضافة التغيير إلى السجل.");
     } catch (err) {
       setError(err.message || "تعذر تحديث حالة الطلب.");
     } finally {
@@ -803,7 +810,7 @@ export default function OrderDetails() {
                         : value,
                   }))
                 }
-              />{" "}
+              />
               <Field
                 label="تكلفة الشحن"
                 type="number"
@@ -1086,8 +1093,106 @@ export default function OrderDetails() {
         </div>
       </Section>
 
-      <Section title="سجل الطلب" icon={<FaClock />}>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Section title="سجل حالات الطلب" icon={<FaClock />}>
+        {(() => {
+          const history = Array.isArray(order.statusHistory)
+            ? order.statusHistory
+            : [];
+
+          const timeline =
+            history.length > 0
+              ? history
+              : [
+                  {
+                    status: order.status || "pending",
+                    changedAt: order.createdAt,
+                    initial: true,
+                  },
+                ];
+
+          return (
+            <div className="relative space-y-0">
+              {timeline.map((entry, index) => {
+                const statusInfo = STATUS_OPTIONS.find(
+                  (item) => item.value === entry.status,
+                );
+
+                const isLatest = index === timeline.length - 1;
+
+                const statusColor =
+                  entry.status === "completed"
+                    ? "border-green-500 bg-green-50 text-green-700"
+                    : entry.status === "cancelled"
+                      ? "border-red-500 bg-red-50 text-red-700"
+                      : entry.status === "shipped"
+                        ? "border-purple-500 bg-purple-50 text-purple-700"
+                        : entry.status === "processing"
+                          ? "border-blue-500 bg-blue-50 text-blue-700"
+                          : "border-amber-500 bg-amber-50 text-amber-700";
+
+                return (
+                  <div
+                    key={`${entry.status}-${index}`}
+                    className="relative flex gap-4 pb-6 last:pb-0"
+                  >
+                    {index !== timeline.length - 1 && (
+                      <span className="absolute right-[15px] top-9 h-[calc(100%-1.5rem)] w-px bg-[#E8E1D5]" />
+                    )}
+
+                    <div
+                      className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${statusColor}`}
+                    >
+                      <span className="h-2 w-2 rounded-full bg-current" />
+                    </div>
+
+                    <div className="min-w-0 flex-1 rounded-xl border border-[#EEE8DE] bg-[#FAF8F3] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                            STATUS_STYLES[entry.status] ||
+                            "bg-gray-100 text-gray-700"
+                          }`}
+                        >
+                          {statusInfo?.label ||
+                            entry.status ||
+                            "حالة غير معروفة"}
+                        </span>
+
+                        {isLatest && (
+                          <span className="text-xs font-semibold text-[#A98A49]">
+                            الحالة الحالية
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-3 text-sm font-semibold text-[#263329]">
+                        {entry.initial
+                          ? "تم إنشاء الطلب بهذه الحالة"
+                          : `تم تغيير الحالة${
+                              entry.previousStatus
+                                ? ` من ${
+                                    STATUS_OPTIONS.find(
+                                      (item) =>
+                                        item.value === entry.previousStatus,
+                                    )?.label || entry.previousStatus
+                                  }`
+                                : ""
+                            }`}
+                      </p>
+
+                      <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                        <FaClock className="shrink-0" />
+                        {formatDate(entry.changedAt)}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+
+        <div className="mt-5 grid gap-3 border-t border-[#EEE8DE] pt-5 sm:grid-cols-2">
           <InfoItem
             label="تاريخ إنشاء الطلب"
             value={formatDate(order.createdAt)}
