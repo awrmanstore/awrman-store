@@ -123,11 +123,16 @@ function Field({ label, value, onChange, type = "text", placeholder }) {
 }
 
 function InfoItem({ label, value }) {
+  const displayValue =
+    value && typeof value === "object"
+      ? value.name || value.label || "—"
+      : value;
+
   return (
     <div className="rounded-xl bg-[#FAF8F3] p-3">
       <p className="mb-1 text-xs text-gray-500">{label}</p>
       <p className="break-words text-sm font-semibold text-[#263329]">
-        {value || "—"}
+        {displayValue || "—"}
       </p>
     </div>
   );
@@ -780,14 +785,25 @@ export default function OrderDetails() {
             <div className="space-y-4">
               <Field
                 label="شركة الشحن"
-                value={editForm.shippingCompany}
+                value={
+                  typeof editForm.shippingCompany === "object"
+                    ? editForm.shippingCompany?.name || ""
+                    : editForm.shippingCompany || ""
+                }
                 onChange={(value) =>
                   setEditForm((current) => ({
                     ...current,
-                    shippingCompany: value,
+                    shippingCompany:
+                      typeof current.shippingCompany === "object" &&
+                      current.shippingCompany !== null
+                        ? {
+                            ...current.shippingCompany,
+                            name: value,
+                          }
+                        : value,
                   }))
                 }
-              />
+              />{" "}
               <Field
                 label="تكلفة الشحن"
                 type="number"
@@ -823,11 +839,21 @@ export default function OrderDetails() {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <InfoItem label="شركة الشحن" value={order.shippingCompany} />
+
+              <InfoItem label="خيار التوصيل" value={order.shippingOption} />
+
+              <InfoItem
+                label="مدة التوصيل المتوقعة"
+                value={order.shippingOption?.estimatedDelivery}
+              />
+
               <InfoItem
                 label="تكلفة الشحن"
                 value={formatPrice(order.shippingCost)}
               />
+
               <InfoItem label="طريقة الدفع" value={order.paymentMethod} />
+
               <InfoItem
                 label="تاريخ الطلب"
                 value={formatDate(order.createdAt)}
