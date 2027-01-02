@@ -71,7 +71,6 @@ function OrderConfirmation() {
   const items = Array.isArray(order.items) ? order.items : [];
 
   const phoneCode = customer.phoneCountryCode || customer.phoneCode || "";
-
   const phone = customer.phone || "";
 
   const fullPhone =
@@ -85,6 +84,18 @@ function OrderConfirmation() {
     shippingCost !== undefined &&
     shippingCost !== null &&
     Number.isFinite(Number(shippingCost));
+
+  const shippingCompany = order.shippingCompany || {};
+  const shippingOption = order.shippingOption || {};
+
+  const isFreeShipping =
+    order.freeShipping === true ||
+    (hasShippingCost && Number(shippingCost) === 0);
+
+  const deliveryAddress =
+    customer.address || customer.shortAddress || "غير محدد";
+
+  const deliveryNotes = customer.notes || customer.deliveryNotes || "";
 
   const orderNumber = order.orderNumber || order.id || "غير متوفر";
 
@@ -102,6 +113,10 @@ function OrderConfirmation() {
   const total = Number(order.total ?? subtotal);
 
   const isPendingShipping = order.totalPendingShipping === true;
+
+  const cartCount =
+    order.cartCount ??
+    items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
   return (
     <div dir="rtl" className="min-h-screen bg-[#F5F0E7] text-[#263329]">
@@ -262,22 +277,95 @@ function OrderConfirmation() {
                     </p>
 
                     <p className="mt-1 text-xs font-bold text-[#10251C] sm:text-sm">
-                      {customer.address || "غير محدد"}
+                      {deliveryAddress}
                     </p>
                   </div>
                 </div>
 
-                {customer.notes && (
+                {deliveryNotes && (
                   <div className="border-t border-[#E5DED1] pt-3">
                     <p className="text-[10px] text-[#99968D]">
                       ملاحظات التوصيل
                     </p>
 
                     <p className="mt-1 text-xs leading-6 text-[#263329]">
-                      {customer.notes}
+                      {deliveryNotes}
                     </p>
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* Shipping Details */}
+            <div className="mt-7">
+              <h3 className="mb-4 flex items-center gap-2 font-[Amiri] text-xl font-bold text-[#10251C] sm:text-2xl">
+                <FaTruck className="text-sm text-[#A98A49]" />
+                معلومات الشحن
+              </h3>
+
+              <div className="overflow-hidden rounded-xl border border-[#E5DED1] bg-[#FBF9F5]">
+                <div className="flex items-center gap-4 p-4 sm:p-5">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E5DED1] bg-white">
+                    {shippingCompany.logo ? (
+                      <img
+                        src={shippingCompany.logo}
+                        alt={shippingCompany.name || "شركة الشحن"}
+                        className="h-full w-full object-contain p-1"
+                      />
+                    ) : (
+                      <FaTruck className="text-xl text-[#A98A49]" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] text-[#99968D]">شركة الشحن</p>
+
+                    <p className="mt-1 text-sm font-bold text-[#10251C]">
+                      {shippingCompany.name ||
+                        order.shippingCompanyName ||
+                        "غير محددة"}
+                    </p>
+                  </div>
+
+                  {isFreeShipping && (
+                    <span className="shrink-0 rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-[9px] font-bold text-green-700 sm:text-[10px]">
+                      شحن مجاني
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid gap-4 border-t border-[#E5DED1] p-4 sm:grid-cols-2 sm:p-5">
+                  <div>
+                    <p className="text-[10px] text-[#99968D]">خيار التوصيل</p>
+
+                    <p className="mt-1 text-xs font-bold text-[#10251C] sm:text-sm">
+                      {shippingOption.name || "غير محدد"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] text-[#99968D]">
+                      المدة المتوقعة للتوصيل
+                    </p>
+
+                    <p className="mt-1 text-xs font-bold text-[#10251C] sm:text-sm">
+                      {shippingOption.estimatedDelivery ||
+                        "سيتم تحديدها لاحقًا"}
+                    </p>
+                  </div>
+
+                  {shippingOption.description && (
+                    <div className="sm:col-span-2">
+                      <p className="text-[10px] text-[#99968D]">
+                        تفاصيل الخدمة
+                      </p>
+
+                      <p className="mt-1 text-xs leading-6 text-[#626B62]">
+                        {shippingOption.description}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -349,13 +437,7 @@ function OrderConfirmation() {
                 <div className="flex justify-between">
                   <span className="text-[#626B62]">عدد القطع</span>
 
-                  <span className="font-bold text-[#10251C]">
-                    {order.cartCount ??
-                      items.reduce(
-                        (sum, item) => sum + Number(item.quantity || 0),
-                        0,
-                      )}
-                  </span>
+                  <span className="font-bold text-[#10251C]">{cartCount}</span>
                 </div>
 
                 <div className="flex justify-between">
@@ -370,9 +452,11 @@ function OrderConfirmation() {
                   <span className="text-[#626B62]">رسوم التوصيل</span>
 
                   <span className="font-semibold text-[#A98A49]">
-                    {hasShippingCost
-                      ? formatPrice(shippingCost)
-                      : "تحدد لاحقًا"}
+                    {isFreeShipping
+                      ? "مجاني"
+                      : hasShippingCost
+                        ? formatPrice(shippingCost)
+                        : "تحدد لاحقًا"}
                   </span>
                 </div>
 
